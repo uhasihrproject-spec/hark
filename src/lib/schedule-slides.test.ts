@@ -15,6 +15,7 @@ import { useBibleStore } from "@/stores/bible-store"
 import type { ScriptureScheduleItem } from "@/types/schedule"
 import type { Verse } from "@/types/bible"
 import type { BroadcastTheme } from "@/types/broadcast"
+import { roomyMarginTheme } from "@/test/scripture-theme"
 
 function verse(n: number): Verse {
   return {
@@ -138,7 +139,7 @@ describe("slidesForItem on the main screen", () => {
     ...passage([1, 2, 3, 4, 5, 6]),
     verses: [1, 2, 3, 4, 5, 6].map((n) => ({ ...verse(n), text: WORDS })),
   })
-  const theme = BUILTIN_THEMES[0]
+  const theme = roomyMarginTheme
   const WIDE = { width: 1920, height: 1080 }
   const SQUARE = { width: 1080, height: 1080 }
   const on = (screen: { width: number; height: number }, large = true) => ({ screen, large })

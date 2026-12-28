@@ -148,7 +148,13 @@ export function layOutVerse(
       : theme.reference.position === "below"
         ? verseHeight + referenceGap + referenceHeight
         : verseHeight + referenceHeight
-  const blockStartY = alignY(blockVerticalAlign, textRectY, textRectH, blockHeight)
+  // The last line's spacing below it is empty, and at a big size it's enough to
+  // make a centred block look too high.
+  const spare =
+    blockVerticalAlign === "middle" && theme.reference.position === "above"
+      ? Math.max(0, theme.verseText.lineHeight - 1) * verseFontSize
+      : 0
+  const blockStartY = alignY(blockVerticalAlign, textRectY, textRectH, blockHeight - spare)
 
   let referenceRect: VerseLayoutRect
   let verseRect: VerseLayoutRect

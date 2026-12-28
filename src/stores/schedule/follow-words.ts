@@ -180,11 +180,15 @@ function keepPlace(
 
 /**
  * Call `follow` with the old and new fit when the main screen changes shape,
- * Keep words large is turned on or off, or Word size moves.
+ * or a Words on screen setting does.
  */
 function onFitChange(follow: (before: SlideFit, after: SlideFit) => void): () => void {
-  type Words = { keepWordsLarge: boolean; wordSize: number }
-  const words = (s: Words) => ({ large: s.keepWordsLarge, size: s.wordSize / 100 })
+  type Words = { keepWordsLarge: boolean; wordSize: number; fillScreen: boolean }
+  const words = (s: Words) => ({
+    large: s.keepWordsLarge,
+    size: s.wordSize / 100,
+    fill: s.fillScreen,
+  })
   const screen = () => useOutputStore.getState().monitor?.size
   const check = (before: SlideFit, after: SlideFit) => {
     if (!sameFit(before, after)) follow(before, after)
@@ -204,8 +208,8 @@ function onFitChange(follow: (before: SlideFit, after: SlideFit) => void): () =>
 
 /**
  * Follow the live and cued `kind` through everything that splits it again:
- * its theme, such as a save in a designer, the main screen's shape, Keep
- * words large, Word size, and a font that finishes loading.
+ * its theme, such as a save in a designer, the main screen's shape, the
+ * Words on screen settings, and a font that finishes loading.
  */
 function startFollow(
   kind: "song" | "scripture",

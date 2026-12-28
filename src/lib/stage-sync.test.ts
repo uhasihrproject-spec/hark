@@ -29,7 +29,7 @@ import { snapshot } from "@/engine/remote-snapshot"
 import { BUILTIN_THEMES } from "@/lib/builtin-themes"
 import { fetchChapter, forgetChapters } from "@/lib/chapters"
 import { songDesignOf } from "@/lib/song-style"
-import { oneLineScriptureTheme } from "@/test/scripture-theme"
+import { oneLineScriptureTheme, roomyMarginTheme } from "@/test/scripture-theme"
 import { useBroadcastStore } from "@/stores/broadcast-store"
 import { useOutputStore } from "@/stores/output-store"
 import { usePresentationStore } from "@/stores/presentation-store"
@@ -308,7 +308,7 @@ describe("stage Next", () => {
   // it splits changes.
   describe("when the next row is split another way", () => {
     const WORDS = "In the beginning was the Word, and the Word was with God, and the Word was God."
-    const wide = { ...BUILTIN_THEMES[0], id: "wide" }
+    const wide = { ...roomyMarginTheme, id: "wide" }
     const bigger = { ...wide, verseText: { ...wide.verseText, fontSize: 200 } }
     const themes = [
       wide,

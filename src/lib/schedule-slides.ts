@@ -12,6 +12,7 @@ import {
   makeVerseMeasurer,
   verseReflowConfig,
 } from "@/lib/measure-canvas"
+import { fillPages, songShare } from "@/lib/fill-screen"
 import { formatPassageReference } from "@/lib/reference-parser"
 import { adaptThemeToScreen, stageKey, type ScreenSize } from "@/lib/screen-geometry"
 import { useOutputStore } from "@/stores/output-store"
@@ -78,19 +79,22 @@ export interface SlideFit {
   large: boolean
   /** How big the words draw, as a share of the theme's size. 1 when absent. */
   size?: number
+  /** Fill the screen: words grow past that size where there's room. Off when absent. */
+  fill?: boolean
 }
 
-/** The fit the room sees now: the main screen and the Keep words large and Word size settings. */
+/** The fit the room sees now: the main screen and the Words on screen settings. */
 export function currentFit(): SlideFit {
-  const { keepWordsLarge, wordSize } = useSettingsStore.getState()
-  return { screen: mainScreen(), large: keepWordsLarge, size: wordSize / 100 }
+  const { fillScreen, keepWordsLarge, wordSize } = useSettingsStore.getState()
+  return { screen: mainScreen(), large: keepWordsLarge, size: wordSize / 100, fill: fillScreen }
 }
 
-/** Whether two fits split slides the same way. */
+/** Whether two fits split and size slides the same way. */
 export function sameFit(a: SlideFit, b: SlideFit): boolean {
   return (
     a.large === b.large &&
     (a.size ?? 1) === (b.size ?? 1) &&
+    !a.fill === !b.fill &&
     stageKey(a.screen) === stageKey(b.screen)
   )
 }
@@ -138,21 +142,28 @@ function scaled(render: VerseRenderData, scale: number): VerseRenderData {
 /** A passage's pages, kept per verse list for the theme and floor they were split by. */
 const pageCache = new WeakMap<
   Verse[],
-  { theme: BroadcastTheme; large: boolean; fonts: number; pages: VersePage[] }
+  { theme: BroadcastTheme; large: boolean; fill: boolean; fonts: number; pages: VersePage[] }
 >()
 
-function passagePages(verses: Verse[], theme: BroadcastTheme, large: boolean): VersePage[] {
+function passagePages(
+  verses: Verse[],
+  theme: BroadcastTheme,
+  large: boolean,
+  fill: boolean,
+): VersePage[] {
   const fonts = fontGeneration()
   const hit = pageCache.get(verses)
-  if (hit?.theme === theme && hit.large === large && hit.fonts === fonts) return hit.pages
+  if (hit?.theme === theme && hit.large === large && hit.fill === fill && hit.fonts === fonts)
+    return hit.pages
   const cfg = verseReflowConfig(theme, large)
-  const pages = paginatePassage(
+  const split = paginatePassage(
     verses,
     cfg,
     makeVerseMeasurer(theme, cfg.boxWidth),
     makeAcrossSize(theme, cfg.boxWidth),
   )
-  pageCache.set(verses, { theme, large, fonts, pages })
+  const pages = fill ? fillPages(theme, split) : split
+  pageCache.set(verses, { theme, large, fill, fonts, pages })
   return pages
 }
 
@@ -205,6 +216,7 @@ export function slidesForItem(
       item.verses,
       themeForScreen(scriptureTheme, fit.screen, words),
       fit.large,
+      !!fit.fill,
     )
 
     return withSpans(
@@ -264,7 +276,7 @@ function hymnSlides(
   // Measuring every part again on each Next or strip render costs more than
   // a step should, so the split is kept until something it depends on moves.
   const words = fit.size ?? 1
-  const key = `${stageKey(fit.screen)}|${fit.large}|${words}`
+  const key = `${stageKey(fit.screen)}|${fit.large}|${words}|${!!fit.fill}`
   const fonts = fontGeneration()
   const hit = hymnCache.get(item)
   if (hit && hit.theme === songTheme && hit.fit === key && hit.fonts === fonts) return hit.slides
@@ -289,13 +301,21 @@ function hymnSlides(
     songSlideRules(songTheme),
     songTheme ? makeSongFits(themeForScreen(songTheme, fit.screen), fit.large, words) : undefined,
   )
+  const share =
+    songTheme && fit.fill
+      ? songShare(
+          themeForScreen(songTheme, fit.screen),
+          built.map((slide) => slide.render),
+          words,
+        )
+      : words
   const slides =
-    words === 1
+    share === 1
       ? built
       : built.map((slide) =>
           slide.render.song?.kind === "title"
             ? slide
-            : { ...slide, render: scaled(slide.render, words) },
+            : { ...slide, render: scaled(slide.render, share) },
         )
   hymnCache.set(item, { theme: songTheme, fit: key, fonts, slides })
   return slides

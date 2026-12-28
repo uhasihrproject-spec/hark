@@ -10,6 +10,8 @@ import {
 import { Card, Rule, SectionHead, SwitchRow } from "./parts"
 
 export function WordsSection() {
+  const fill = useSettingsStore((s) => s.fillScreen)
+  const setFill = useSettingsStore((s) => s.setFillScreen)
   const large = useSettingsStore((s) => s.keepWordsLarge)
   const setLarge = useSettingsStore((s) => s.setKeepWordsLarge)
 
@@ -17,16 +19,24 @@ export function WordsSection() {
     <>
       <SectionHead
         title="Words on screen"
-        intro="How Hark fits long verses, hymns and songs on the room's screens, whatever their shape."
+        intro="How big verses, hymns and songs are on the room's screens, whatever their shape."
       />
       <Card>
+        <SwitchRow
+          id="fill-screen"
+          title="Fill the screen"
+          detail="Words grow until they fill the screen, so a short verse shows big. A hymn or song keeps one size all the way through."
+        >
+          <Switch id="fill-screen" checked={fill} onCheckedChange={setFill} />
+        </SwitchRow>
+        <Rule />
         <SwitchRow
           id="keep-words-large"
           title="Keep words large"
           detail={
             large
-              ? "Words stay at their theme's size. What doesn't fit goes on to the next slide, a whole line at a time."
-              : "Words shrink to fit, down to three quarters of their size. What still doesn't fit goes on to the next slide, a whole line at a time."
+              ? "Words never get smaller than the word size below. What doesn't fit goes on to the next slide, a whole line at a time."
+              : "Long words shrink to three quarters of the word size below. What still doesn't fit goes on to the next slide, a whole line at a time."
           }
         >
           <Switch id="keep-words-large" checked={large} onCheckedChange={setLarge} />
@@ -55,8 +65,8 @@ function WordSize() {
           </span>
           {/* One text at every size, so the slider never moves under the pointer. */}
           <p className="text-compact text-text-2">
-            Makes verses, hymns and songs bigger than their theme sets them. Bigger words split into
-            more slides. References and titles keep their size.
+            The size long verses, hymns and songs start from. Bigger words split into more slides.
+            References and titles keep their size.
           </p>
         </div>
         <span className="text-sm font-medium text-text tabular-nums">{shown}%</span>

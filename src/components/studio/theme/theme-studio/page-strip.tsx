@@ -3,11 +3,13 @@ import { useLayoutEffect, useRef } from "react"
 import { useBroadcastStore } from "@/stores"
 import { useThemeUi } from "../studio-ui"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import type { BroadcastTheme, VerseRenderData } from "@/types/broadcast"
 import { isChorusSlide, slideDeps } from "@/lib/song-style"
 import { scrollBehavior } from "@/lib/motion"
 import { showSlide, onStage } from "../actions"
 import { cn } from "@/lib/utils"
 import { LiveThumb } from "../thumb"
+import { asShown } from "../as-shown"
 
 const subscribeStage = (onChange: () => void) => {
   const a = useBroadcastStore.subscribe(onChange)
@@ -17,6 +19,12 @@ const subscribeStage = (onChange: () => void) => {
     b()
   }
 }
+
+/** One slide's style can change the size of the whole hymn, so that counts too. */
+const shownDeps = (theme: BroadcastTheme, verse: VerseRenderData) => [
+  ...slideDeps(theme, verse),
+  asShown(theme, verse).textScale,
+]
 
 /** A page of the strip each way. */
 function scrollStrip(list: HTMLElement, dir: 1 | -1) {
@@ -119,7 +127,8 @@ export function PageStrip() {
                   width={STRIP_THUMB}
                   current={onStage}
                   subscribe={subscribeStage}
-                  depsOf={slideDeps}
+                  depsOf={shownDeps}
+                  shown={asShown}
                 />
                 {chorus && (
                   <span

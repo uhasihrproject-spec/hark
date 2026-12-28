@@ -70,10 +70,10 @@ export interface VerseRenderData {
   song?: SongSlideInfo
   /**
    * How big the words draw, as a share of the theme's verse size. It carries
-   * the Word size setting, and on each part of a verse too long for one slide
-   * the size the parts were cut at, so every part keeps the lines it was cut
-   * with. The renderer starts at this size and still shrinks words that don't
-   * fit. Absent means the theme's own size.
+   * the Word size and Fill the screen settings, and on each part of a verse
+   * too long for one slide the size the parts were cut at, so every part keeps
+   * the lines it was cut with. The renderer starts at this size and still
+   * shrinks words that don't fit. Absent means the theme's own size.
    */
   textScale?: number
 }

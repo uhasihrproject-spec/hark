@@ -2,9 +2,15 @@
 export type { VerseLayoutRect, VerseLayoutMetrics, SongMetrics } from "./verse-drawing/layout"
 export { isLayerHidden } from "./verse-drawing/layout"
 export type { TextWidth } from "./verse-drawing/words"
-export { wrapText } from "./verse-drawing/words"
+export { rowCount, wrapText } from "./verse-drawing/words"
 export { labelRect } from "./verse-drawing/reference"
-export { widestWord, verseLines, combineColumnHeights } from "./verse-drawing/measure"
+export {
+  blockWidths,
+  widestWord,
+  verseLines,
+  combineColumnHeights,
+  fillLimit,
+} from "./verse-drawing/measure"
 export { computeVerseLayoutMetrics } from "./verse-drawing/verse"
-export { songWordsReach } from "./verse-drawing/song-layout"
+export { songFillShare, songWordsReach } from "./verse-drawing/song-layout"
 export { renderVerse } from "./verse-drawing/render"

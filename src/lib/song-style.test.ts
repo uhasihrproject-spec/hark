@@ -100,7 +100,10 @@ describe("fitChip", () => {
       "Layout 40 pt · Fitted to 36 pt",
     )
   })
-  it("is empty when nothing shrank", () => {
+  it("names both sizes when the words grew to fill the screen", () => {
+    expect(fitChip({ layout: 40, size: 63, overflow: false })).toBe("Layout 40 pt · Fills at 63 pt")
+  })
+  it("is empty when nothing changed size", () => {
     expect(fitChip({ layout: 40, size: 40, overflow: false })).toBeNull()
   })
   it("says when the words are still too long at the floor", () => {

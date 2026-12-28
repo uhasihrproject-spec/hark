@@ -45,6 +45,7 @@ import type { BroadcastTheme, VerseRenderData } from "@/types/broadcast"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ThemeDesigner } from "@/components/broadcast/theme-designer"
 import { useBroadcastStore, useSongStore } from "@/stores"
+import { useSettingsStore } from "@/stores/settings-store"
 import { island } from "@/engine/island"
 import { forgetSongs } from "@/search/data"
 import { renderVerse } from "@/lib/verse-renderer"
@@ -146,6 +147,8 @@ beforeEach(() => {
   forgetSongs()
   island.reset()
   useSongStore.setState({ selectedSong: null, selectedHymnal: "sda" })
+  // These compare slides at the theme's own size. as-shown.test.ts covers Fill the screen.
+  useSettingsStore.setState({ fillScreen: false })
   useBroadcastStore.setState({
     themes: [...BUILTIN_THEMES],
     scriptureThemeId: BUILTIN_THEMES[0].id,
