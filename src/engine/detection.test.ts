@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type {
+  CountdownState,
   DetectionResult,
   MediaItem,
   ReadingAdvance,
@@ -426,6 +427,23 @@ describe("handleDetections", () => {
     expect(take).toHaveBeenCalledTimes(1)
     expect(useBibleStore.getState().selectedVerse?.verse).toBe(16)
     expect(island.get().heard).toEqual([])
+  })
+
+  it("neither drops nor brings back a countdown out of sight in hands-off mode", async () => {
+    useSettingsStore.setState({ autoTake: true, confidenceThreshold: 0.9 })
+    const waitingCountdown: CountdownState = {
+      endsAtEpochMs: now + 60_000,
+      message: "New year",
+      onZero: "hold",
+    }
+    useBroadcastStore.setState({ waitingCountdown })
+    const done = handleDetections([detection(16)])
+    pending.get(16)!(verse(16))
+    await done
+
+    expect(useBroadcastStore.getState().program?.reference).toMatch(/^John 3:16/)
+    expect(useBroadcastStore.getState().programCountdown).toBeNull()
+    expect(useBroadcastStore.getState().waitingCountdown).toBe(waitingCountdown)
   })
 
   it("never takes live or opens a heard card during setup's Try it, even in hands-off mode", async () => {

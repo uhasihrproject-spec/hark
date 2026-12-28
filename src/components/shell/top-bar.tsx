@@ -39,7 +39,7 @@ import { useAriaKeys, useKeyLabel } from "@/lib/hotkeys-live"
 import { toggleMode, useMode } from "@/lib/mode"
 import { openSettings, restoreSettingsFocus, useSettingsDialogStore } from "@/lib/settings-dialog"
 import { cn } from "@/lib/utils"
-import { isHeld, isOnAir, useBroadcastStore } from "@/stores/broadcast-store"
+import { hasCountdown, isHeld, isOnAir, useBroadcastStore } from "@/stores/broadcast-store"
 import { roomShowsRetained, useOutputStore } from "@/stores/output-store"
 import { useRemoteStore } from "@/stores/remote-store"
 import { useSettingsStore } from "@/stores/settings-store"
@@ -372,10 +372,8 @@ function MoreMenu({
   onCountdown: () => void
 }) {
   const mode = useMode()
-  // A countdown held behind Blank screen counts too, so it can be stopped without going back on air.
-  const counting = useBroadcastStore(
-    (s) => s.programCountdown !== null || s.preBlackCountdown !== null,
-  )
+  // One held behind Blank screen or running out of sight counts too, so it can be stopped without going back on air.
+  const counting = useBroadcastStore(hasCountdown)
 
   return (
     <DropdownMenu>

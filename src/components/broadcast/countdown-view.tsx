@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { convertFileSrc } from "@tauri-apps/api/core"
-import { formatRemaining } from "@/lib/countdown"
+import { showTimeLeft } from "@/lib/countdown"
 import { loopProps, playable } from "@/lib/playable"
 import type { BroadcastTheme, CountdownState } from "@/types"
 
@@ -25,19 +25,9 @@ export function CountdownView({
 
   const bindClock = (el: HTMLSpanElement | null) => {
     if (!el) return
-    let timer: ReturnType<typeof setTimeout>
-    const tick = () => {
-      const remaining = endsAtEpochMs - Date.now()
-      el.textContent = formatRemaining(remaining)
-      if (remaining <= 0) {
-        if (onZero === "message") setEndedAt(endsAtEpochMs)
-        return
-      }
-      // Wake just after the next whole second flips, matching formatRemaining's ceil.
-      timer = setTimeout(tick, (remaining % 1000 || 1000) + 5)
-    }
-    tick()
-    return () => clearTimeout(timer)
+    return showTimeLeft(el, endsAtEpochMs, () => {
+      if (onZero === "message") setEndedAt(endsAtEpochMs)
+    })
   }
 
   const color = theme?.verseText.color ?? "#ffffff"

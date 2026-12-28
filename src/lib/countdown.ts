@@ -8,3 +8,24 @@ export function formatRemaining(ms: number): string {
   if (h > 0) return `${h}:${m.toString().padStart(2, "0")}:${ss}`
   return `${m}:${ss}`
 }
+
+/**
+ * Keep the time left written in `el`, waking once a second. It goes straight
+ * into the node, so nothing renders for it. Returns what stops it.
+ */
+export function showTimeLeft(
+  el: HTMLElement,
+  endsAtEpochMs: number,
+  onEnd?: () => void,
+): () => void {
+  let timer: ReturnType<typeof setTimeout>
+  const tick = () => {
+    const remaining = endsAtEpochMs - Date.now()
+    el.textContent = formatRemaining(remaining)
+    if (remaining <= 0) return onEnd?.()
+    // Wake just after the next whole second flips, matching formatRemaining's ceil.
+    timer = setTimeout(tick, (remaining % 1000 || 1000) + 5)
+  }
+  tick()
+  return () => clearTimeout(timer)
+}

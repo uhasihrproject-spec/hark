@@ -51,7 +51,7 @@ At rest it has three parts:
 
 - On the left, the mic level and what Hark is doing ("Listening"). Pressing it stops or starts listening. Beside it is the Sermon button, with its timer while a sermon runs.
 - In the middle, the on-air pill, red with what the room is showing ("On air · John 3:16").
-- On the right, the service clock.
+- On the right, the service clock. While a countdown runs out of sight, Show countdown sits beside it with the time left.
 
 The island is as wide as what it holds, and sits centred in the top bar. In a narrow window it gives up its words first. The Sermon button and what's on air go last.
 
@@ -214,7 +214,7 @@ What the room sees:
 
 - **Main output.** The verse in Source Serif 4 Medium, with lines broken where the meaning breaks, and the reference underneath.
 - **Stage display.** A red dot with "On screen now", the verse, the time left and a dimmer wall clock.
-- **Countdown.** Large tabular digits on the chosen theme.
+- **Countdown.** Large tabular digits on the chosen theme. Showing something else sends it out of sight, where it keeps running until it is stopped or reaches zero. Show countdown in the island puts it back on screen. If it reaches zero out of sight, the room's screen doesn't change and the island says it has finished.
 
 ## Settings
 

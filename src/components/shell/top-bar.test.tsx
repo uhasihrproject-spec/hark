@@ -206,7 +206,7 @@ describe("TopBar", () => {
     ["from the schedule", true],
     ["from Preview alone", false],
   ])(
-    "offers a new countdown once a verse taken live %s replaces a held one",
+    "stops a held countdown that a verse taken live %s sent out of sight",
     async (_, scheduled) => {
       act(() =>
         useBroadcastStore.getState().startCountdown({
@@ -246,14 +246,13 @@ describe("TopBar", () => {
           new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
         )
       })
-      const items = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)
-      expect(items).toContain("Start a countdown")
-      expect(items).not.toContain("Stop the countdown")
-      await act(async () => {
-        document.activeElement?.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-        )
-      })
+      const stop = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (el) => el.textContent === "Stop the countdown",
+      )!
+      const { programRev } = useBroadcastStore.getState()
+      act(() => stop.click())
+      expect(useBroadcastStore.getState().waitingCountdown).toBeNull()
+      expect(useBroadcastStore.getState().programRev).toBe(programRev)
       // B blanks the verse and brings the verse back, not the countdown.
       act(() => useBroadcastStore.getState().toggleBlack())
       act(() => useBroadcastStore.getState().toggleBlack())
