@@ -9,7 +9,7 @@ export {
   programTheme,
 } from "./broadcast/output"
 export { comeBack } from "./broadcast/blank"
-export { feedCarries, isHeld, isOnAir, NO_BLACK_SNAPSHOT } from "./broadcast/on-air"
+export { feedCarries, hasCountdown, isHeld, isOnAir, NO_BLACK_SNAPSHOT } from "./broadcast/on-air"
 export { isEditingOnScreen, isThemeOnScreen } from "./broadcast/designer"
 export {
   currentPreviewRevision,

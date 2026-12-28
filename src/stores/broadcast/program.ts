@@ -2,8 +2,8 @@
 import { nextBuildStep } from "@/lib/element-builds"
 import { DEFAULT_TRANSITION } from "@/types/transition"
 import { programFrame, programTheme, pushToOutput } from "./output"
-import { NO_BLACK_SNAPSHOT } from "./on-air"
-import type { Part, ProgramState } from "./state"
+import { NO_BLACK_SNAPSHOT, stillRunning } from "./on-air"
+import type { BroadcastState, Part, ProgramState } from "./state"
 
 /**
  * Numbers every seek and restart of the live clip. It never goes back down,
@@ -13,11 +13,18 @@ import type { Part, ProgramState } from "./state"
 let playbackToken = 0
 export const nextPlaybackToken = () => ++playbackToken
 
+/** New content takes the place of what Blank held. A held countdown carries on out of sight. */
+function replaceHeld(s: BroadcastState) {
+  const waitingCountdown = stillRunning(s.programCountdown, s.preBlackCountdown, s.waitingCountdown)
+  return { ...NO_BLACK_SNAPSHOT, waitingCountdown }
+}
+
 export const program: Part<ProgramState> = (set, get) => ({
   program: null,
   programMedia: null,
   programSlide: null,
   programCountdown: null,
+  waitingCountdown: null,
   programKind: null,
   programRev: 0,
   programSource: null,
@@ -33,13 +40,15 @@ export const program: Part<ProgramState> = (set, get) => ({
       programKind: s.previewKind,
       programSource: null,
       programCountdown: null,
+      waitingCountdown: stillRunning(s.programCountdown, s.waitingCountdown),
       programBuildStep: 0,
       programRev: s.programRev + 1,
-      ...(s.preview || s.previewMedia || s.previewSlide ? NO_BLACK_SNAPSHOT : {}),
+      ...(s.preview || s.previewMedia || s.previewSlide ? replaceHeld(s) : {}),
     }))
     void get().syncProgramToOutput()
   },
   setProgram: (program, media = null, slide = null, kind = null, source = null, builds = 0) => {
+    const s = get()
     set({
       program,
       programMedia: media,
@@ -47,9 +56,10 @@ export const program: Part<ProgramState> = (set, get) => ({
       programKind: kind,
       programSource: source,
       programCountdown: null,
+      waitingCountdown: stillRunning(s.programCountdown, s.waitingCountdown),
       programBuildStep: builds,
-      programRev: get().programRev + 1,
-      ...(program || media || slide ? NO_BLACK_SNAPSHOT : {}),
+      programRev: s.programRev + 1,
+      ...(program || media || slide ? replaceHeld(s) : {}),
     })
     void get().syncProgramToOutput()
   },
@@ -78,7 +88,7 @@ export const program: Part<ProgramState> = (set, get) => ({
       programCountdown: null,
       programBuildStep: 0,
       programRev: get().programRev + 1,
-      ...NO_BLACK_SNAPSHOT,
+      ...replaceHeld(get()),
     })
     void get().syncProgramToOutput()
   },
@@ -92,14 +102,24 @@ export const program: Part<ProgramState> = (set, get) => ({
       programKind: null,
       programSource: null,
       programCountdown: countdown,
+      waitingCountdown: null,
       programBuildStep: 0,
       programRev: get().programRev + 1,
       ...NO_BLACK_SNAPSHOT,
     })
     void get().syncProgramToOutput()
   },
+  resumeCountdown: () => {
+    const { waitingCountdown: countdown } = get()
+    if (!countdown) return
+    // In its last second it would only swap what the room sees for a flash and then black.
+    if (countdown.onZero === "black" && countdown.endsAtEpochMs - Date.now() < 1000) return
+    get().startCountdown(countdown)
+  },
   // Stops a held countdown too. The screens stay blank.
   stopCountdown: () => {
+    // Out of sight the screen doesn't change, so nothing is sent to it.
+    if (get().waitingCountdown) return set({ waitingCountdown: null })
     set((s) => ({ programCountdown: null, preBlackCountdown: null, programRev: s.programRev + 1 }))
     void get().syncProgramToOutput()
   },

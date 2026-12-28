@@ -170,6 +170,164 @@ describe("broadcast store preview/program", () => {
     }
   })
 
+  describe("a countdown out of sight", () => {
+    const verse = { reference: "John 3:16", segments: [{ text: "For God so loved" }] }
+    const other = { reference: "Psalms 23:1", segments: [{ text: "The LORD is my shepherd" }] }
+    const lasting = (ms: number, onZero: "black" | "hold" | "message" = "black") => ({
+      endsAtEpochMs: Date.now() + ms,
+      message: "Happy new year",
+      onZero,
+    })
+    /** Every place a countdown can be, so none is ever in two of them. */
+    const places = (s: {
+      programCountdown: unknown
+      preBlackCountdown: unknown
+      waitingCountdown: unknown
+    }) => [s.programCountdown, s.preBlackCountdown, s.waitingCountdown]
+
+    it("carries on when something else is shown, and comes back as often as asked", async () => {
+      const { useBroadcastStore } = await import("./broadcast-store")
+      const store = useBroadcastStore.getState
+      const countdown = lasting(300_000)
+      store().startCountdown(countdown)
+      for (const next of [verse, other, verse]) {
+        store().setProgram(next)
+        expect(store().program).toEqual(next)
+        expect(places(store())).toEqual([null, null, countdown])
+        // Moving on to a second item keeps it too.
+        useBroadcastStore.setState({ preview: other })
+        store().take()
+        expect(places(store())).toEqual([null, null, countdown])
+        store().resumeCountdown()
+        expect(store().program).toBeNull()
+        expect(places(store())).toEqual([countdown, null, null])
+      }
+    })
+
+    it("carries on when Clear slide takes it down", async () => {
+      const { useBroadcastStore, isOnAir } = await import("./broadcast-store")
+      const store = useBroadcastStore.getState
+      const countdown = lasting(300_000)
+      store().startCountdown(countdown)
+      store().clearProgram()
+      expect(isOnAir(store())).toBe(false)
+      expect(places(store())).toEqual([null, null, countdown])
+    })
+
+    it("stays behind the item that Blank hides and brings back", async () => {
+      const { useBroadcastStore } = await import("./broadcast-store")
+      const store = useBroadcastStore.getState
+      const countdown = lasting(300_000)
+      store().startCountdown(countdown)
+      store().setProgram(verse)
+      store().toggleBlack()
+      expect(store().preBlackProgram).toEqual(verse)
+      expect(places(store())).toEqual([null, null, countdown])
+      store().toggleBlack()
+      expect(store().program).toEqual(verse)
+      expect(places(store())).toEqual([null, null, countdown])
+    })
+
+    it("stays out of sight through Blank with nothing on screen", async () => {
+      const { useSettingsStore } = await import("./settings-store")
+      const { useBroadcastStore, isOnAir } = await import("./broadcast-store")
+      const store = useBroadcastStore.getState
+      useSettingsStore.setState({ autoTake: true })
+      const countdown = lasting(300_000)
+      store().startCountdown(countdown)
+      store().clearProgram()
+      store().toggleBlack()
+      store().toggleBlack()
+      expect(isOnAir(store())).toBe(false)
+      expect(places(store())).toEqual([null, null, countdown])
+    })
+
+    it("carries on when something is shown while Blank holds it", async () => {
+      const { useBroadcastStore } = await import("./broadcast-store")
+      const store = useBroadcastStore.getState
+      const countdown = lasting(300_000)
+      store().startCountdown(countdown)
+      store().toggleBlack()
+      store().setProgram(verse)
+      expect(places(store())).toEqual([null, null, countdown])
+    })
+
+    it("stays with Blank when nothing is shown in its place", async () => {
+      const { useBroadcastStore } = await import("./broadcast-store")
+      const store = useBroadcastStore.getState
+      const countdown = lasting(300_000)
+      store().startCountdown(countdown)
+      store().toggleBlack()
+      store().setProgram(null)
+      expect(places(store())).toEqual([null, countdown, null])
+    })
+
+    it("stops without touching what the room sees", async () => {
+      const { useBroadcastStore } = await import("./broadcast-store")
+      const store = useBroadcastStore.getState
+      store().startCountdown(lasting(300_000))
+      store().setProgram(verse)
+      const { programRev } = store()
+      invokeMock.mockClear()
+      store().stopCountdown()
+      expect(places(store())).toEqual([null, null, null])
+      expect(store().program).toEqual(verse)
+      expect(store().programRev).toBe(programRev)
+      expect(invokeMock).not.toHaveBeenCalled()
+      store().resumeCountdown()
+      expect(store().program).toEqual(verse)
+    })
+
+    it("is replaced by a new one", async () => {
+      const { useBroadcastStore } = await import("./broadcast-store")
+      const store = useBroadcastStore.getState
+      store().startCountdown(lasting(300_000))
+      store().setProgram(verse)
+      const next = lasting(60_000)
+      store().startCountdown(next)
+      expect(places(store())).toEqual([next, null, null])
+    })
+
+    it("does not carry on once it is over", async () => {
+      vi.useFakeTimers()
+      try {
+        const { useBroadcastStore } = await import("./broadcast-store")
+        const store = useBroadcastStore.getState
+        store().startCountdown(lasting(5_000, "message"))
+        vi.setSystemTime(Date.now() + 5_000)
+        store().setProgram(verse)
+        expect(places(store())).toEqual([null, null, null])
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it.each([
+      ["black", 999, false],
+      ["black", 1_000, true],
+      ["message", 1, true],
+      ["hold", 1, true],
+      ["message", 0, false],
+    ] as const)(
+      "with %s at zero and %i ms left, comes back: %s",
+      async (onZero, left, comesBack) => {
+        vi.useFakeTimers()
+        try {
+          const { useBroadcastStore } = await import("./broadcast-store")
+          const store = useBroadcastStore.getState
+          store().startCountdown(lasting(5_000, onZero))
+          store().setProgram(verse)
+          vi.setSystemTime(Date.now() + 5_000 - left)
+          store().resumeCountdown()
+          expect(store().programCountdown !== null).toBe(comesBack)
+          expect(store().program).toEqual(comesBack ? null : verse)
+        } finally {
+          vi.useRealTimers()
+        }
+      },
+    )
+  })
+
   it("picks the per-type default theme by content kind", async () => {
     const { useBroadcastStore, pickThemeForKind } = await import("./broadcast-store")
     const [scripture, song] = useBroadcastStore.getState().themes
