@@ -1,7 +1,7 @@
 //! The speech that waits for the Whisper worker, and what goes when it waits too long.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -53,9 +53,23 @@ pub(super) struct WorkQueue {
     /// when it ends or the audio has a gap, so the worker can tell a final chunk that closes
     /// the last utterance from one decoded while the next is already being said.
     pub(super) in_speech: AtomicBool,
+    /// How long the last chunk took to decode, in ms. 0 until one has been.
+    pub(super) took_ms: AtomicU64,
 }
 
 impl WorkQueue {
+    /// How much speech must be gathered before an early chunk is worth it: twice what the last
+    /// decode took, so early chunks use at most half of the worker's time and a slow computer
+    /// never cuts early. None while the worker has something to do, or nothing to judge by.
+    pub(super) fn spare(&self) -> Option<Duration> {
+        let took = self.took_ms.load(Ordering::Acquire);
+        let free = {
+            let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.waiting && state.chunks.is_empty()
+        };
+        (free && took > 0).then(|| Duration::from_millis(took.saturating_mul(2)))
+    }
+
     /// Closes the room's utterance after a decoded chunk, unless the VAD is already in the next
     /// one: that one's own final chunk closes it, so a timed release cannot fire mid-speech.
     pub(super) fn end_utterance(&self, events: &mpsc::Sender<TranscriptEvent>, speech_final: bool) {
@@ -71,6 +85,8 @@ pub(super) struct QueueState {
     pub(super) closed: bool,
     /// How many of the oldest chunks were queued while the model loaded.
     pub(super) backlog: usize,
+    /// The worker is waiting for a chunk, so nothing is being decoded.
+    pub(super) waiting: bool,
 }
 
 /// How much a queue holds before the oldest chunk goes.
@@ -142,11 +158,13 @@ impl WorkQueue {
         loop {
             if let Some(chunk) = state.chunks.pop_front() {
                 state.backlog = state.backlog.saturating_sub(1);
+                state.waiting = false;
                 return Some(chunk);
             }
             if state.closed {
                 return None;
             }
+            state.waiting = true;
             state = self.wake.wait(state).unwrap_or_else(PoisonError::into_inner);
         }
     }

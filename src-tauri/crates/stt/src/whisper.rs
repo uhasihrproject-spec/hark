@@ -329,7 +329,8 @@ async fn collect(
         if untold && ready.load(Ordering::Acquire) {
             untold = events.try_send(TranscriptEvent::SpeechStarted).is_err();
         }
-        let decoded = chunks.cut(end, |samples, ms| queue.push(samples, ms, end));
+        let early = !end && chunks.paused(shared.spare());
+        let decoded = chunks.cut(end || early, |samples, ms| queue.push(samples, ms, end));
         if end && !decoded {
             // The last cut was only silence, so no final chunk will close the utterance.
             queue.push_end();
@@ -427,7 +428,9 @@ impl<'a> Decoder<'a> {
         #[expect(clippy::cast_precision_loss, reason = "sample count fits in f64")]
         let seconds = samples.len() as f64 / 16_000.0;
         let words = spread_words(&text, start_ms, seconds, confidence);
-        log::info!("[Whisper] Transcribed {seconds:.1}s audio in {:.1?}", start.elapsed());
+        let took = start.elapsed();
+        self.queued.took_ms.store(took.as_millis().try_into().unwrap_or(u64::MAX), Ordering::Release);
+        log::info!("[Whisper] Transcribed {seconds:.1}s audio in {took:.1?}");
         log::debug!("[Whisper] Heard {text:?}");
         deliver(Some((text, words, confidence)), speech_final, self.events);
     }
