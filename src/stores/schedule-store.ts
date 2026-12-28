@@ -17,6 +17,7 @@ export {
 export { neighborWithSlides, followLivePassage } from "./schedule/cue"
 export { startDeckFollow } from "./schedule/follow-deck"
 export { startSongFollow, startPassageFollow } from "./schedule/follow-words"
+export { passageOn, type VersionSide } from "./schedule/version"
 export { putNewWords, type NewWords } from "./schedule/new-words"
 export { liveStepTarget } from "./schedule/step"
 export { singleVerse, chapterOf, nextChapterVerse } from "./schedule/chapter"

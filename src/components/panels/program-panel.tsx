@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { mainSwitch } from "@/engine/main-switch"
 import { summaryLabel, useSummaryDeck } from "@/engine/summary-deck"
 import { staleNote } from "@/lib/summary-points"
@@ -27,11 +28,13 @@ import { isNonWide } from "@/lib/screen-geometry"
 import { totalClickSteps } from "@/lib/element-builds"
 import { visibleSlides } from "@/lib/presentation-migrate"
 import { slidesForItem } from "@/lib/schedule-slides"
+import { useSwitchable } from "@/hooks/use-switchable"
 import { useSlideFit } from "@/hooks/use-slide-fit"
 import { transitionDurationSeconds } from "@/lib/transition"
 import { placeOf } from "./slide-strip/parts"
 import { useBlankNote } from "./slide-strip/sides"
-import { MonitorIcon, MonitorOffIcon, XIcon } from "lucide-react"
+import { VersionButton, VersionDialog } from "./version-picker"
+import { BookOpenIcon, MonitorIcon, MonitorOffIcon, XIcon } from "lucide-react"
 
 /** Turning Main off asks first, and the Screens menu holds the question. */
 function switchMain(on: boolean) {
@@ -83,6 +86,8 @@ export function ProgramPanel() {
   const retained = useOutputStore(roomKeptFrame) && !onAir
   const roomEmpty = !useOutputStore(roomShowsRetained)
   const blank = useBlankNote()
+  const switchable = useSwitchable("screen") !== null
+  const [pickVersion, setPickVersion] = useState(false)
 
   // A deck counts its slides, and a song names its part as Slides does. A single
   // verse names what is on screen instead, as the reference bar over the monitor used to.
@@ -136,10 +141,18 @@ export function ProgramPanel() {
           )
         }
         menu={
-          <DropdownMenuItem onSelect={() => switchMain(!outputOpen)}>
-            {outputOpen ? <MonitorOffIcon /> : <MonitorIcon />}
-            {outputOpen ? "Turn off main screen…" : "Turn on main screen"}
-          </DropdownMenuItem>
+          <>
+            {switchable && (
+              <DropdownMenuItem onSelect={() => setPickVersion(true)}>
+                <BookOpenIcon />
+                Bible version…
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => switchMain(!outputOpen)}>
+              {outputOpen ? <MonitorOffIcon /> : <MonitorIcon />}
+              {outputOpen ? "Turn off main screen…" : "Turn on main screen"}
+            </DropdownMenuItem>
+          </>
         }
       />
       <div data-slot="program-content" className={MONITOR_CONTENT}>
@@ -223,6 +236,7 @@ export function ProgramPanel() {
           >
             {roomNote ?? placeLabel}
           </span>
+          <VersionButton side="screen" className="@max-[224px]/controls:hidden" />
           {/* Clear slide takes the room screen to black without closing it,
               including a frame the room kept across a reload. In a narrow
               piece it becomes a circle and keeps its name. */}
@@ -238,6 +252,7 @@ export function ProgramPanel() {
           </Button>
         </div>
       </div>
+      <VersionDialog side="screen" open={pickVersion} onOpenChange={setPickVersion} />
     </div>
   )
 }
