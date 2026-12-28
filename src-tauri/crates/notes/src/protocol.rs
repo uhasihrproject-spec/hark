@@ -193,6 +193,37 @@ pub struct SwitchChurch {
     pub church_id: Uuid,
 }
 
+/// One scripture on a page of sermon notes.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NoteScripture {
+    pub reference: String,
+    #[serde(default)]
+    pub version: Option<String>,
+    /// The words, only for a Bible Hark may put on a public page.
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+/// Body of `PUT /v1/notes/{sermon_id}`: what the page people scan to shows.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NotesRequest {
+    pub title: String,
+    /// The day of the sermon where it was preached, `YYYY-MM-DD`.
+    pub preached_on: String,
+    #[serde(default)]
+    pub points: Vec<String>,
+    #[serde(default)]
+    pub scriptures: Vec<NoteScripture>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NotesReply {
+    /// The page's address. Sharing the same sermon again keeps it.
+    pub url: String,
+    /// When the page comes down by itself.
+    pub expires_at: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

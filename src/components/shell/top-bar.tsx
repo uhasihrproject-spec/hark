@@ -7,6 +7,7 @@ import {
   MoonIcon,
   PaletteIcon,
   PlusIcon,
+  QrCodeIcon,
   SettingsIcon,
   SmartphoneIcon,
   SunIcon,
@@ -18,7 +19,7 @@ import { BroadcastSettings } from "@/components/broadcast/broadcast-settings"
 import { ScreensMenu } from "@/components/broadcast/screens-menu"
 import { CountdownDialog } from "@/components/controls/countdown-dialog"
 import { DeskButton } from "@/components/desks/desk-menu"
-import { ThemeDesigner } from "@/components/lazy"
+import { SermonNotes, ThemeDesigner } from "@/components/lazy"
 import { Overlay } from "@/components/overlay"
 import { SettingsDialog } from "@/components/settings/settings-dialog"
 import { Button } from "@/components/ui/button"
@@ -42,6 +43,7 @@ import { cn } from "@/lib/utils"
 import { hasCountdown, isHeld, isOnAir, useBroadcastStore } from "@/stores/broadcast-store"
 import { roomShowsRetained, useOutputStore } from "@/stores/output-store"
 import { useRemoteStore } from "@/stores/remote-store"
+import { openSermonNotes } from "@/stores/sermon-notes-store"
 import { useSettingsStore } from "@/stores/settings-store"
 import { useUiStore } from "@/stores/ui-store"
 import markUrl from "@/assets/brand/hark-mark.svg"
@@ -182,6 +184,7 @@ export function TopBar() {
         />
       </Overlay>
       <ThemeDesigner onCloseAutoFocus={backToMore} />
+      <SermonNotes onCloseAutoFocus={backToMore} />
     </header>
   )
 }
@@ -363,7 +366,7 @@ function AddPiece() {
   )
 }
 
-/** Things used once a service: the countdown, the theme designer and the mode. */
+/** Things used once a service: the countdown, the notes, the theme designer and the mode. */
 function MoreMenu({
   trigger,
   onCountdown,
@@ -403,6 +406,10 @@ function MoreMenu({
         >
           {counting ? <TimerOffIcon /> : <TimerIcon />}
           {counting ? "Stop the countdown" : "Start a countdown"}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={openSermonNotes}>
+          <QrCodeIcon />
+          Share sermon notes
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => useBroadcastStore.getState().setDesignerOpen(true)}>
           <PaletteIcon />

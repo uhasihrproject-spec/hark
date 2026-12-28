@@ -14,6 +14,7 @@ import { startProgramVideo } from "./program-video"
 import { startRemote } from "./remote"
 import { startScreenWatch } from "./screen-watch"
 import { startSermonLoop } from "./sermon"
+import { startShownPassages } from "./shown-passages"
 import { startSongs } from "./songs"
 import { startSummaryDeck } from "./summary-deck"
 import { all, on, reportListenFailures } from "./tauri"
@@ -41,6 +42,7 @@ const parts: Record<string, () => () => void> = {
   "heard list": startHeardShown,
   cloud: startCloud,
   sermon: startSermonLoop,
+  "sermon notes": startShownPassages,
   // The summary deck in the schedule follows each rewrite and edit of its points.
   "summary deck": startSummaryDeck,
   keys: startKeymap,

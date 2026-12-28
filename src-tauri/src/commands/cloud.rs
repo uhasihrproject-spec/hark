@@ -12,9 +12,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use hark_notes::{
-    base_url, AccountReply, CloudClient, CloudError, Status, SummaryReply, SummaryRequest,
-    TokenStore,
+    base_url, AccountReply, CloudClient, CloudError, NotesReply, NotesRequest, Status,
+    SummaryReply, SummaryRequest, TokenStore,
 };
+use serde::Serialize;
 use tauri::{Runtime, State};
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -163,6 +164,54 @@ pub async fn cloud_summarize(
     request: SummaryRequest,
 ) -> Result<SummaryReply, CloudError> {
     state.client.summarize(&request).await
+}
+
+/// Put a sermon's notes on the public page its QR code opens.
+#[tauri::command]
+pub async fn cloud_share_notes(
+    state: State<'_, CloudState>,
+    sermon_id: Uuid,
+    notes: NotesRequest,
+) -> Result<NotesReply, CloudError> {
+    state.client.share_notes(sermon_id, &notes).await
+}
+
+#[tauri::command]
+pub async fn cloud_remove_notes(
+    state: State<'_, CloudState>,
+    sermon_id: Uuid,
+) -> Result<(), CloudError> {
+    state.client.remove_notes(sermon_id).await
+}
+
+/// A QR code as squares, for a slide to draw as one shape.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct QrSquares {
+    /// Squares along each side, without the quiet border around the code.
+    size: usize,
+    /// The dark runs of each row: column, row, and how many squares.
+    runs: Vec<[usize; 3]>,
+}
+
+#[tauri::command]
+pub fn qr_squares(text: String) -> Result<QrSquares, String> {
+    squares(&text).ok_or_else(|| "Hark couldn't make a code for this link.".into())
+}
+
+fn squares(text: &str) -> Option<QrSquares> {
+    let code = qrcode::QrCode::new(text.as_bytes()).ok()?;
+    let size = code.width();
+    let mut runs = Vec::new();
+    for (y, row) in code.to_colors().chunks(size).enumerate() {
+        let mut x = 0;
+        for run in row.chunk_by(|a, b| a == b) {
+            if run[0] == qrcode::Color::Dark {
+                runs.push([x, y, run.len()]);
+            }
+            x += run.len();
+        }
+    }
+    Some(QrSquares { size, runs })
 }
 
 /// Open Hark Cloud's web portal in the browser, where owners manage the plan.
@@ -385,5 +434,28 @@ mod summary_file_tests {
         assert_eq!(saved.as_ref(), Ok(&path));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "two");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod qr_tests {
+    use super::squares;
+
+    #[test]
+    fn the_squares_draw_the_same_code() {
+        let link = "https://hark.example/n/k3v9x2m8q4";
+        let qr = squares(link).unwrap();
+        let code = qrcode::QrCode::new(link.as_bytes()).unwrap();
+        assert_eq!(qr.size, code.width());
+        let mut drawn = vec![qrcode::Color::Light; qr.size * qr.size];
+        for [x, y, len] in qr.runs {
+            drawn[y * qr.size + x..][..len].fill(qrcode::Color::Dark);
+        }
+        assert_eq!(drawn, code.to_colors());
+    }
+
+    #[test]
+    fn a_link_too_long_for_a_code_makes_none() {
+        assert_eq!(squares(&"a".repeat(8_000)), None);
     }
 }

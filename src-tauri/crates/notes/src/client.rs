@@ -18,8 +18,8 @@ use uuid::Uuid;
 use crate::error::{CloudError, Kind};
 use crate::pkce;
 use crate::protocol::{
-    AccountReply, SummaryReply, SummaryRequest, SwitchChurch, TokenReply, TokenRequest,
-    MAX_TRANSCRIPT_CHARS,
+    AccountReply, NotesReply, NotesRequest, SummaryReply, SummaryRequest, SwitchChurch, TokenReply,
+    TokenRequest, MAX_TRANSCRIPT_CHARS,
 };
 use crate::signin;
 use crate::store::{Session, StoreError, TokenStore};
@@ -449,6 +449,33 @@ impl CloudClient {
         self.authed(
             Method::POST,
             &format!("/v1/invites/{id}/decline"),
+            None,
+            self.timeouts.call,
+        )
+        .await
+    }
+
+    /// Put a sermon's notes on their public page, or change the page they have.
+    pub async fn share_notes(
+        &self,
+        sermon_id: Uuid,
+        notes: &NotesRequest,
+    ) -> Result<NotesReply, CloudError> {
+        let body = serde_json::to_value(notes).map_err(|e| CloudError::internal(e.to_string()))?;
+        self.authed(
+            Method::PUT,
+            &format!("/v1/notes/{sermon_id}"),
+            Some(&body),
+            self.timeouts.call,
+        )
+        .await
+    }
+
+    /// Take a sermon's page down. One that is already gone is fine.
+    pub async fn remove_notes(&self, sermon_id: Uuid) -> Result<(), CloudError> {
+        self.authed(
+            Method::DELETE,
+            &format!("/v1/notes/{sermon_id}"),
             None,
             self.timeouts.call,
         )

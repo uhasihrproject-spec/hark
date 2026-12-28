@@ -17,7 +17,7 @@ mod testing;
 pub use client::{base_url, CloudClient, Status, Timeouts, DEFAULT_URL, URL_ENV};
 pub use error::{CloudError, Kind};
 pub use protocol::{
-    AccountReply, Allowance, Church, InviteForYou, Plan, PlanKind, Role, SummaryReply,
-    SummaryRequest, SwitchChurch, MAX_TRANSCRIPT_CHARS,
+    AccountReply, Allowance, Church, InviteForYou, NoteScripture, NotesReply, NotesRequest, Plan,
+    PlanKind, Role, SummaryReply, SummaryRequest, SwitchChurch, MAX_TRANSCRIPT_CHARS,
 };
 pub use store::TokenStore;
