@@ -143,6 +143,18 @@ function onAir() {
   return programShows(useBroadcastStore.getState(), liveItem, liveSlideIndex) ? liveItem : null
 }
 
+/** The room is on this very verse, in any Bible. A passage counts only on the slide with it. */
+function verseOnAir(verse: Verse): boolean {
+  const live = onAir()
+  if (live?.kind !== "scripture") return false
+  const there = live.verses.some(
+    (v) =>
+      v.book_number === verse.book_number && v.chapter === verse.chapter && v.verse === verse.verse,
+  )
+  const slide = useBroadcastStore.getState().program
+  return there && !!slide?.segments.some((s) => s.verseNumber === verse.verse)
+}
+
 /** What On screen held when a passage was last named, until something else goes on screen. */
 let namedOver: string | undefined
 
@@ -176,6 +188,8 @@ interface Heard {
   autoQueued: boolean
   /** No hit of it named its chapter, so a song put up since may be what was meant. */
   fromMemory: boolean
+  /** The room has it in a Bible the preacher isn't reading from, so it is worth a card. */
+  inAnotherBible?: boolean
 }
 
 /** The heard card's key: the verses it offers, or the chapter. */
@@ -187,8 +201,8 @@ function heardKey({ verses, chapterOnly }: Heard): string {
 
 /** Offer what was heard on the heard card, unless the operator already has it. */
 function offerHeard(heard: Heard, seq: number, maybe: boolean): void {
-  const { verses, title, chapterOnly } = heard
-  if (!verses[0] || inHand(verses, chapterOnly)) return
+  const { verses, title, chapterOnly, inAnotherBible } = heard
+  if (!verses[0] || (!inAnotherBible && inHand(verses, chapterOnly))) return
   island.hear({
     key: heardKey(heard),
     seq,
@@ -595,10 +609,13 @@ function listReading(advance: ReadingAdvance, verse_ref: string): void {
  * cooldown goes live when it ends, unless something newer was heard, anything
  * was cued into Preview or Live was touched by hand in the meantime, or
  * listening stopped. The text is from the chapter reading mode loaded, so it
- * keeps that chapter's translation even after the picker moves on.
+ * is labelled with that chapter's translation, whatever the picker says. A
+ * verse out already that comes again in another Bible goes live only in place
+ * of itself: what the operator put up since stays.
  */
 export function handleReadingAdvance(advance: ReadingAdvance): void {
   if (advance.book_number <= 0 || transcription.testOnly() || practicing()) return
+  const waiting = cancelHeld !== undefined
   cancelHeld?.()
   const seq = ++heard
   const verse: Verse = {
@@ -617,7 +634,9 @@ export function handleReadingAdvance(advance: ReadingAdvance): void {
   if (followLivePassage(verse, mayTake())) return
   const title = `${advance.book_name} ${advance.chapter}:${advance.verse}`
   if (!inHand([verse], false)) listReading(advance, title)
-  if (!mayTake() || songSinceNamed()) {
+  const inAnotherBible = advance.reworded && verseOnAir(verse)
+  const replaces = !advance.reworded || waiting || inAnotherBible
+  if (!mayTake() || songSinceNamed() || !replaces) {
     offerHeard(
       {
         verses: [verse],
@@ -626,6 +645,7 @@ export function handleReadingAdvance(advance: ReadingAdvance): void {
         confidence: 1,
         autoQueued: true,
         fromMemory: true,
+        inAnotherBible,
       },
       seq,
       false,

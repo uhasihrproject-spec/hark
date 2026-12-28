@@ -44,6 +44,9 @@ interface TranscriptPayload {
 /** Why a session ended on its own, and the Bible in force when it did. */
 type Ended = ActiveTranslation & { error: string | null }
 
+/** The Bible in use changed. `read` means nobody asked: Hark heard that Bible being read. */
+type BibleSwitch = ActiveTranslation & { abbreviation: string; read?: boolean }
+
 /** Bibles asked for by their language, not by the short name Hark keeps them under. */
 const SAID: Record<string, string> = {
   FreJND: "French Bible",
@@ -253,13 +256,19 @@ export function startTranscriptionEvents(): () => void {
     // stopped, by a mic change say, is dropped here. The stop's reply carries
     // the translation it switched to, and so does stt_ended (see
     // followTranslation). Test mic never sends one, and one is ignored if it did.
-    onSession<ActiveTranslation & { abbreviation: string }>("translation_command", (switched) => {
+    onSession<BibleSwitch>("translation_command", (switched) => {
       if (isTest() || isPractice()) return
       const bible = () => useBibleStore.getState().activeTranslationId
       const was = bible()
       followTranslation(switched)
       // Nobody at the desk pressed anything, so the operator is told.
-      if (bible() !== was) {
+      if (bible() === was) return
+      if (switched.read) {
+        notify.info(`The reading is from the ${switched.abbreviation}`, {
+          id: "voice-bible",
+          detail: "Hark changed the Bible to match. Settings > Verse detection can turn this off.",
+        })
+      } else {
         notify.info(`Bible changed to ${switched.abbreviation}`, { id: "voice-bible" })
       }
     }),

@@ -35,6 +35,8 @@ export interface ReadingAdvance {
   verse_text: string
   reference: string
   confidence: number
+  /** The verse was out already, and this is the same one in the Bible Hark heard it read from. */
+  reworded?: boolean
 }
 
 /** What semantic_search sends back. words_failed: the word search broke but vector hits came. */

@@ -15,6 +15,7 @@ use super::listener::Listener;
 use super::meaning::{run_early_quotes, run_semantic_detection};
 use super::reading::{check_reading_mode, reset_reading};
 use super::session::{reserve_session, Live};
+use super::wording::{follow_bible, Reader};
 use crate::state::{lock_or_recover, AppState};
 use crate::test_app::Hark;
 
@@ -425,4 +426,107 @@ fn the_transcript_is_kept_on_disk_only_when_asked() {
     let text = std::fs::read_to_string(files[0].path()).unwrap();
     let lines: Vec<Value> = text.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     assert_eq!(lines.iter().map(|l| &l["text"]).collect::<Vec<_>>(), ["let us pray", "amen"]);
+}
+
+/// Open a library with John 3:17 to 3:19 in the KJV and the WEB.
+fn open_two_bibles(hark: &Hark) -> hark_bible::testing::TempDb {
+    let (db, file) = hark_bible::testing::bible_with(&[(1, "KJV"), (2, "WEB")]);
+    for (bible, verse, text) in [
+        (1, 17, "For God sent not his Son into the world to condemn the world; but that the world through him might be saved."),
+        (1, 18, "He that believeth on him is not condemned: but he that believeth not is condemned already, because he hath not believed in the name of the only begotten Son of God."),
+        (1, 19, "And this is the condemnation, that light is come into the world, and men loved darkness rather than light, because their deeds were evil."),
+        (2, 17, "For God didn\u{2019}t send his Son into the world to judge the world, but that the world should be saved through him."),
+        (2, 18, "He who believes in him is not judged. He who doesn\u{2019}t believe has been judged already, because he has not believed in the name of the one and only Son of God."),
+        (2, 19, "This is the judgment, that the light has come into the world, and men loved the darkness rather than the light, for their works were evil."),
+    ] {
+        hark_bible::testing::add_john_verse(&file, bible, 3, verse, text);
+    }
+    lock_or_recover(&hark.app.state::<Mutex<AppState>>()).bible_db = Some(Arc::new(db));
+    file
+}
+
+const WEB_READ: [&str; 5] = [
+    "John 3 verse 17",
+    "for God didn't send his Son into the world to judge the world but that the world should be saved through him",
+    "he who believes in him is not judged he who doesn't believe has been judged already",
+    "because he has not believed in the name of the one and only Son of God",
+    "this is the judgment that the light has come into the world and men loved the darkness rather than the light",
+];
+
+/// The Bible, verse and whether it came again, of each verse a reading put forward.
+fn verses_read(events: &crate::test_app::Events) -> Vec<(i64, i64, bool)> {
+    let one = |event: &Value| {
+        let verse = &event["data"];
+        let bible = verse["translation_id"].as_i64().unwrap();
+        (bible, verse["verse"].as_i64().unwrap(), verse["reworded"].as_bool().unwrap())
+    };
+    events.so_far().iter().map(one).collect()
+}
+
+/// One worker hears `words`, as `detect_worker` runs it for each fragment.
+fn read_out(hark: &Hark, live: &Live, reader: &mut Reader, words: &[&str]) {
+    let app = hark.app.handle();
+    for words in words {
+        follow_bible(app, live);
+        let found = run_direct_detection(app, live, words);
+        check_reading_mode(app, live, words, found);
+        reader.hear(app, live, words);
+    }
+}
+
+#[test]
+fn hark_changes_to_the_bible_it_hears_being_read_and_offers_the_verse_again() {
+    let hark = Hark::new();
+    let _library = open_two_bibles(&hark);
+    let (changed, read) = (hark.listen("translation_command"), hark.listen("reading_mode_verse"));
+    let (live, _audio) = listening(&hark, 61);
+    hear(&hark, &live, true, false, WEB_READ.map(said).to_vec());
+
+    let change = changed.next();
+    assert_eq!(change["session"], 61);
+    assert_eq!(
+        (&change["data"]["abbreviation"], &change["data"]["translation_id"], &change["data"]["read"]),
+        (&json!("WEB"), &json!(2), &json!(true))
+    );
+    let mut last = read.next();
+    while last["data"]["verse"] != 19 {
+        last = read.next();
+    }
+    assert_eq!(last["data"]["translation_id"], 2, "the reading goes on in the WEB");
+    assert_eq!(changed.so_far(), Vec::<Value>::new(), "once is enough");
+}
+
+#[test]
+fn a_bible_put_back_by_hand_stays_for_the_session() {
+    let hark = Hark::new();
+    let _library = open_two_bibles(&hark);
+    let (changed, read) = (hark.listen("translation_command"), hark.listen("reading_mode_verse"));
+    let (live, _audio) = listening(&hark, 62);
+    let mut reader = Reader::default();
+    read_out(&hark, &live, &mut reader, &WEB_READ[..4]);
+    assert_eq!(changed.so_far().len(), 1);
+    assert_eq!(verses_read(&read), [(1, 18, false), (2, 18, true)]);
+
+    hark.ask("set_active_translation", json!({ "translationId": 1 })).unwrap();
+    read_out(&hark, &live, &mut reader, &WEB_READ);
+    assert_eq!(changed.so_far(), Vec::<Value>::new());
+    assert!(verses_read(&read).iter().all(|(bible, _, again)| *bible == 1 && !again));
+}
+
+#[test]
+fn hark_leaves_the_bible_alone_when_told_to_or_while_nobody_reads() {
+    let hark = Hark::new();
+    let _library = open_two_bibles(&hark);
+    let changed = hark.listen("translation_command");
+    let (live, _audio) = listening(&hark, 63);
+    // The verses quoted with no reading open, then a reading with the setting off.
+    read_out(&hark, &live, &mut Reader::default(), &WEB_READ[1..]);
+    hark.ask("set_match_bible", json!({ "on": false })).unwrap();
+    read_out(&hark, &live, &mut Reader::default(), &WEB_READ);
+    assert_eq!(changed.so_far(), Vec::<Value>::new());
+
+    hark.ask("set_match_bible", json!({ "on": true })).unwrap();
+    stop(&hark, Some(63));
+    read_out(&hark, &live, &mut Reader::default(), &WEB_READ);
+    assert_eq!(changed.so_far(), Vec::<Value>::new(), "the session is over");
 }

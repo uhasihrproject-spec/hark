@@ -61,6 +61,8 @@ interface SettingsState {
    *  `autoMode` key, which nothing read, so its saved `false` cannot turn
    *  this off for people who never chose that. */
   addHeardToSchedule: boolean
+  /** Change to the Bible Hark hears being read. */
+  matchBible: boolean
   /** When on, high-confidence direct detections go to Live on their own. */
   autoTake: boolean
   /** How sure Hark must be before a hit counts as sure, 0.80 to 1. */
@@ -123,6 +125,7 @@ interface SettingsState {
   setAudioDeviceId: (id: string | null) => void
   setGain: (gain: number) => void
   setAddHeardToSchedule: (add: boolean) => void
+  setMatchBible: (on: boolean) => void
   setAutoTake: (auto: boolean) => void
   setConfidenceThreshold: (threshold: number) => void
   setSttProvider: (provider: SttProvider) => void
@@ -155,6 +158,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   micBeforePhone: null,
   gain: 1.0,
   addHeardToSchedule: true,
+  matchBible: true,
   autoTake: false,
   confidenceThreshold: MIN_CONFIDENCE_THRESHOLD,
   sttProvider: "whisper",
@@ -189,6 +193,10 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     ),
   setGain: (gain) => set({ gain }),
   setAddHeardToSchedule: (addHeardToSchedule) => set({ addHeardToSchedule }),
+  setMatchBible: (matchBible) => {
+    set({ matchBible })
+    void invoke("set_match_bible", { on: matchBible })
+  },
   setAutoTake: (autoTake) => set({ autoTake }),
   setConfidenceThreshold: (threshold) => {
     if (Number.isFinite(threshold)) set({ confidenceThreshold: clampThreshold(threshold) })
@@ -242,6 +250,7 @@ const SAVED = {
   audioDeviceId: text,
   gain: savedGain,
   addHeardToSchedule: flag,
+  matchBible: flag,
   autoTake: flag,
   // A threshold saved by an older version can sit below the floor.
   confidenceThreshold: clampThreshold,
@@ -356,6 +365,8 @@ export function hydrateSettings(): Promise<void> {
     })
 
     void invoke("set_hymnals_off", { slugs: useSettingsStore.getState().hymnalsOff })
+
+    void invoke("set_match_bible", { on: useSettingsStore.getState().matchBible })
 
     // Sync the AI-acceleration preference to the Rust backend after hydration.
     void invoke("set_ai_acceleration", {

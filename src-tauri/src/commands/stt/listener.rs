@@ -13,6 +13,7 @@ use super::meaning::{run_early_quotes, run_semantic_detection, truncate_safe, Se
 use super::reading::check_reading_mode;
 use super::session::{emit_tagged, provider_status, Live};
 use super::translation::{check_translation_command, Asked};
+use super::wording::{follow_bible, Reader};
 use crate::events::{TranscriptPayload, EVENT_TRANSCRIPT_FINAL, EVENT_TRANSCRIPT_PARTIAL};
 
 /// The words the early quote search reads: the sentence heard so far, then
@@ -127,7 +128,9 @@ struct Workers {
 /// They stop at the first queued item after their session ends, and a lookup still running
 /// at the stop drops its result (`emit_if_live`), so detections heard before a stop never
 /// publish into the next session.
-fn spawn_workers<R: Runtime>(app: &AppHandle<R>, live: &Live) -> Workers {
+///
+/// `commands` is whether what is said may change the Bible.
+fn spawn_workers<R: Runtime>(app: &AppHandle<R>, live: &Live, commands: bool) -> Workers {
     let (semantic, semantic_rx) = tokio::sync::mpsc::channel(4);
     let (detect, detect_rx) = tokio::sync::mpsc::channel(16);
     let (early, early_rx) = tokio::sync::watch::channel(String::new());
@@ -136,7 +139,8 @@ fn spawn_workers<R: Runtime>(app: &AppHandle<R>, live: &Live) -> Workers {
     let semantic_task = semantic_worker(app.clone(), live.clone(), semantic_rx, sent.clone());
     tauri::async_runtime::spawn(semantic_task);
     tauri::async_runtime::spawn(early_worker(app.clone(), live.clone(), early_rx, sent));
-    tauri::async_runtime::spawn(detect_worker(app.clone(), live.clone(), detect_rx));
+    let reader = commands.then(Reader::default);
+    tauri::async_runtime::spawn(detect_worker(app.clone(), live.clone(), detect_rx, reader));
     Workers {
         semantic,
         detect,
@@ -191,21 +195,34 @@ async fn early_worker<R: Runtime>(
 }
 
 /// Runs direct detection, song spotting and reading mode, off the transcript path.
-async fn detect_worker<R: Runtime>(app: AppHandle<R>, live: Live, mut queue: tokio::sync::mpsc::Receiver<Detect>) {
+async fn detect_worker<R: Runtime>(
+    app: AppHandle<R>,
+    live: Live,
+    mut queue: tokio::sync::mpsc::Receiver<Detect>,
+    mut reader: Option<Reader>,
+) {
     while let Some(item) = queue.recv().await {
         if !live.active.load(Ordering::SeqCst) {
             break;
         }
         let (app, live) = (app.clone(), live.clone());
-        let _ = tokio::task::spawn_blocking(move || match item {
-            Detect::Fragment(transcript) => {
-                let direct_found = run_direct_detection(&app, &live, &transcript);
-                run_song_detection(&app, &live, &transcript);
-                check_reading_mode(&app, &live, &transcript, direct_found);
+        let done = tokio::task::spawn_blocking(move || {
+            match item {
+                Detect::Fragment(transcript) => {
+                    follow_bible(&app, &live);
+                    let direct_found = run_direct_detection(&app, &live, &transcript);
+                    run_song_detection(&app, &live, &transcript);
+                    check_reading_mode(&app, &live, &transcript, direct_found);
+                    if let Some(reader) = reader.as_mut() {
+                        reader.hear(&app, &live, &transcript);
+                    }
+                }
+                Detect::Release => release_held(&app, &live),
             }
-            Detect::Release => release_held(&app, &live),
+            reader
         })
         .await;
+        reader = done.unwrap_or_default();
     }
 }
 
@@ -240,7 +257,7 @@ impl<R: Runtime> Listener<R> {
             transcript_log: if log { open_transcript_log(&app) } else { None },
             sentences: hark_detection::SentenceBuffer::new(),
             quiet: hark_stt::Quiet::default(),
-            workers: spawn_workers(&app, &live),
+            workers: spawn_workers(&app, &live, commands),
             detect_tally: Tally::new("detect_tx"),
             semantic_tally: Tally::new("semantic_tx"),
             app,

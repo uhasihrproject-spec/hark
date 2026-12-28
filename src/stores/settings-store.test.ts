@@ -85,6 +85,7 @@ describe("settings store", () => {
       audioDeviceId: { id: "usb-mic" },
       gain: "loud",
       addHeardToSchedule: "no",
+      matchBible: "no",
       autoTake: "false",
       sttProvider: "siri",
       saveTranscripts: 1,
@@ -111,6 +112,7 @@ describe("settings store", () => {
       audioDeviceId: "usb-mic",
       gain: 0,
       addHeardToSchedule: false,
+      matchBible: false,
       autoTake: true,
       confidenceThreshold: 0.93,
       sttProvider: "deepgram",
@@ -700,6 +702,19 @@ describe("settings store", () => {
     const { hydrateSettings } = await import("./settings-store")
     await hydrateSettings()
     expect(mockInvoke).toHaveBeenCalledWith("set_number_hymnal", { slug: "hymnal360" })
+  })
+
+  it("tells Rust whether to change to the Bible being read, at launch and when it changes", async () => {
+    mockGet.mockImplementation(async (key: string) => (key === "matchBible" ? false : null))
+    const { hydrateSettings, useSettingsStore } = await import("./settings-store")
+    expect(useSettingsStore.getState().matchBible).toBe(true)
+    await hydrateSettings()
+    expect(mockInvoke).toHaveBeenCalledWith("set_match_bible", { on: false })
+
+    useSettingsStore.getState().setMatchBible(true)
+    expect(mockInvoke).toHaveBeenLastCalledWith("set_match_bible", { on: true })
+    await flushSave()
+    expect(mockSet).toHaveBeenCalledWith("matchBible", true)
   })
 
   it("every hymnal is on until one is turned off", async () => {
