@@ -484,6 +484,29 @@ describe("Island", () => {
     act(() => useOutputStore.setState({ outputOpen: false }))
   })
 
+  it("shows a countdown running out of sight, and brings it back with one press", () => {
+    const back = () => page().querySelector<HTMLButtonElement>('[data-slot="countdown-back"]')
+    const { startCountdown, setProgram } = useBroadcastStore.getState()
+    act(() =>
+      startCountdown({
+        endsAtEpochMs: Date.now() + 90_000,
+        message: "Welcome",
+        onZero: "hold",
+      }),
+    )
+    // On screen, its time is there already.
+    expect(back()).toBeNull()
+    act(() => setProgram(verse("John 3:16")))
+    expect(back()?.textContent).toBe("Show countdown1:30")
+    // It is not on air, so nothing about it is red.
+    expect(back()?.outerHTML).not.toMatch(/live|red/)
+
+    act(() => back()!.click())
+    expect(useBroadcastStore.getState().programCountdown?.message).toBe("Welcome")
+    expect(back()).toBeNull()
+    act(() => useBroadcastStore.getState().stopCountdown())
+  })
+
   it("is not red while no screen reaches the room", () => {
     act(() => useBroadcastStore.setState({ program: verse("John 3:16") }))
     expect(text()).toContain("Room screen offJohn 3:16")
