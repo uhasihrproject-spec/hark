@@ -8,6 +8,7 @@ import { adaptThemeToScreen } from "@/lib/screen-geometry"
 import type { BroadcastTheme, ThemeBackgroundFocus } from "@/types/broadcast"
 import { useBroadcastStore } from "@/stores"
 import { useOutputStore } from "@/stores/output-store"
+import { useSettingsStore } from "@/stores/settings-store"
 import {
   isLayerHidden,
   labelRect,
@@ -20,6 +21,7 @@ import { ensureThemeImages } from "@/lib/theme-images"
 import { stageImages } from "../photo-caches"
 import { track } from "../../gesture"
 import { previewSize, sampleOf, themeUi, useThemeUi } from "../studio-ui"
+import { asShown, fitShown } from "../as-shown"
 import { loadThemeFonts, themeFaces } from "@/lib/theme-fonts"
 import { draft, logoOf, onStage, setFocus } from "../actions"
 import { canvasHexAt, over, setSlideSampler, videoHexAt } from "../../dropper"
@@ -140,7 +142,8 @@ export function keepDrawn(
     const ctx = canvas.getContext("2d")
     if (!theme || !ctx) return
     const ui = themeUi.get()
-    const verse = sampleOf(ui)
+    const sample = sampleOf(ui)
+    const verse = sample && asShown(theme, sample)
     const dpr = window.devicePixelRatio || 1
     canvas.width = Math.round(width * dpr)
     canvas.height = Math.round(height * dpr)
@@ -164,7 +167,7 @@ export function keepDrawn(
     lastPlacement = { metrics, theme, k, label: stageLabelRect(ctx, theme, k) }
     placeHits()
     // The fitted size, for the chip and the Layouts drawer. Set only when it changes.
-    const fit = metrics?.song?.fit ?? null
+    const fit = fitShown(theme, verse, metrics)
     const had = ui.fit
     if (fit?.size !== had?.size || fit?.layout !== had?.layout || fit?.overflow !== had?.overflow) {
       themeUi.set({ fit })
@@ -224,6 +227,9 @@ export function keepDrawn(
   const unsubOut = useOutputStore.subscribe((s, prev) => {
     if (s.monitor?.size !== prev.monitor?.size && !themeUi.get().previewShape) redraw()
   })
+  const unsubFill = useSettingsStore.subscribe((s, prev) => {
+    if (s.fillScreen !== prev.fillScreen) redraw()
+  })
   return () => {
     alive = false
     if (redrawStage === redraw) redrawStage = null
@@ -233,6 +239,7 @@ export function keepDrawn(
     unsubDraft()
     unsubUi()
     unsubOut()
+    unsubFill()
   }
 }
 

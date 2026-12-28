@@ -368,10 +368,11 @@ export function fitFontSize(
   return { layout: top, size: lo, overflow: false }
 }
 
-/** The chip over the slide: "Layout 40 pt · Fitted to 36 pt". Null when nothing shrank. */
+/** The chip over the slide: "Layout 40 pt · Fitted to 36 pt". Null when nothing changed size. */
 export function fitChip(fit: SongFit | null | undefined): string | null {
   if (!fit) return null
   if (fit.overflow) return `Layout ${fit.layout} pt · Too long at ${fit.size} pt`
+  if (fit.size > fit.layout) return `Layout ${fit.layout} pt · Fills at ${fit.size} pt`
   if (fit.size < fit.layout) return `Layout ${fit.layout} pt · Fitted to ${fit.size} pt`
   return null
 }

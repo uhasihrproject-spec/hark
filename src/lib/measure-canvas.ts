@@ -21,7 +21,7 @@ export function wordFloor(large: boolean): number {
 
 let cachedCtx: CanvasRenderingContext2D | null | undefined
 
-function measuringCtx(): CanvasRenderingContext2D | null {
+export function measuringCtx(): CanvasRenderingContext2D | null {
   if (cachedCtx === undefined) {
     cachedCtx =
       typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d")
@@ -65,7 +65,7 @@ export function onFontsLoaded(listener: () => void): () => void {
  * minus the room the reference takes. Mirrors `computeVerseLayoutMetrics`,
  * kept ctx-free so it runs without a canvas.
  */
-function verseBox(theme: BroadcastTheme): { width: number; height: number } {
+export function verseBox(theme: BroadcastTheme): { width: number; height: number } {
   const { layout: L, resolution: res } = theme
   const bgW = (L.backgroundWidth / 100) * res.width
   const bgH = (L.backgroundHeight / 100) * res.height

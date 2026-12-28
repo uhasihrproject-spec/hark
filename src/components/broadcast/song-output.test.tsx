@@ -306,6 +306,8 @@ describe("hymns on the live output", () => {
       builtin: false,
       overlays: [],
       label: null,
+      // Built-in looks started their words at the top when this one was copied.
+      verseText: { ...BUILTIN_THEMES[0].verseText, verticalAlign: "top" },
       // The words come up over black, rather than after it has left.
       transition: { type: "crossfade", durationMs: 300, easing: "linear", direction: "up" },
       layout: {

@@ -6,17 +6,18 @@ import { useSettingsStore } from "@/stores/settings-store"
 
 /**
  * What the main screen splits passages and hymns for, as React state, so a
- * list of slides rebuilds when the screen's shape, Keep words large or Word
- * size changes, or when a font finishes loading and words measure anew.
+ * list of slides rebuilds when the screen's shape or a Words on screen setting
+ * changes, or when a font finishes loading and words measure anew.
  */
 export function useSlideFit(): SlideFit {
   const screen = useOutputStore((s) => s.monitor?.size)
+  const fill = useSettingsStore((s) => s.fillScreen)
   const large = useSettingsStore((s) => s.keepWordsLarge)
   const wordSize = useSettingsStore((s) => s.wordSize)
   const fonts = useSyncExternalStore(onFontsLoaded, fontGeneration)
   return useMemo(
-    () => ({ screen, large, size: wordSize / 100 }),
+    () => ({ screen, large, size: wordSize / 100, fill }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new font gives a new fit, so lists built from it split again
-    [screen, large, wordSize, fonts],
+    [screen, large, wordSize, fill, fonts],
   )
 }

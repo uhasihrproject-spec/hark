@@ -430,6 +430,8 @@ describe("theme label", () => {
   const dark: BroadcastTheme = {
     ...base,
     resolution: { width: 320, height: 180 },
+    // Low on the slide, clear of the label.
+    layout: { ...base.layout, anchor: "bottom-center", textAreaHeight: 40 },
     background: { ...base.background, type: "solid", color: "#000000", image: null },
     textBox: { ...base.textBox, enabled: false },
     overlays: [],

@@ -99,6 +99,9 @@ interface SettingsState {
   hotkeys: Overrides
   /** The key layout last seen, so a moved key is announced once. See KEY_LAYOUT. */
   keyLayout: number
+  /** Verses, hymns and songs draw as big as fit the screen, past their theme's
+   *  size. Off, they stay at that size however few words there are. */
+  fillScreen: boolean
   /** Verses and hymns stay at their theme's full size on screen. What doesn't
    *  fit goes on to the next slide, in whole lines. Off, words shrink to fit,
    *  down to three quarters of their size, before they move on. */
@@ -137,6 +140,7 @@ interface SettingsState {
   setSetupDone: (done: boolean) => void
   setTourOffered: (offered: boolean) => void
   setHotkeys: (hotkeys: Overrides) => void
+  setFillScreen: (fill: boolean) => void
   setKeepWordsLarge: (large: boolean) => void
   setWordSize: (percent: number) => void
   setSummariesEnabled: (on: boolean) => void
@@ -168,6 +172,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   tourOffered: false,
   hotkeys: {},
   keyLayout: KEY_LAYOUT,
+  fillScreen: true,
   keepWordsLarge: true,
   wordSize: WORD_SIZE_MIN,
   summariesEnabled: true,
@@ -209,6 +214,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setSetupDone: (setupDone) => set({ setupDone }),
   setTourOffered: (tourOffered) => set({ tourOffered }),
   setHotkeys: (hotkeys) => set({ hotkeys }),
+  setFillScreen: (fillScreen) => set({ fillScreen }),
   setKeepWordsLarge: (keepWordsLarge) => set({ keepWordsLarge }),
   setWordSize: (percent) => set({ wordSize: clampWordSize(percent) }),
   setSummariesEnabled: (summariesEnabled) => set({ summariesEnabled }),
@@ -250,6 +256,7 @@ const SAVED = {
   // A saved key that is not a binding, or clashes, falls back to its default.
   hotkeys: sanitizeOverrides,
   keyLayout: number,
+  fillScreen: flag,
   keepWordsLarge: flag,
   wordSize: clampWordSize,
   summariesEnabled: flag,

@@ -10,7 +10,9 @@ import {
 } from "@/lib/transition"
 import { useSettingsStore } from "@/stores/settings-store"
 import { reducedMotion } from "@/lib/motion"
-import { sampleOf, themeUi } from "../studio-ui"
+import { adaptThemeToScreen } from "@/lib/screen-geometry"
+import { asShown } from "../as-shown"
+import { previewSize, sampleOf, themeUi } from "../studio-ui"
 import { onStage } from "./edit"
 
 // Play transition
@@ -49,8 +51,9 @@ export function playTransition(): void {
   const t = onStage()
   if (!t) return
   stopPlay()
-  const verse = sampleOf(themeUi.get())
-  if (!verse) return
+  const sample = sampleOf(themeUi.get())
+  if (!sample) return
+  const verse = asShown(adaptThemeToScreen(t, previewSize()), sample)
   playRuns += 1
   themeUi.set({ play: { id: playRuns, theme: t, verse, on: false } })
 }

@@ -87,6 +87,7 @@ function LayoutTile({
 function fitLine(fit: ReturnType<typeof themeUi.get>["fit"]): string {
   if (!fit) return "This slide: no shrink needed."
   if (fit.overflow) return `This slide: too long even at ${fit.size} pt. Try a shorter layout.`
+  if (fit.size > fit.layout) return `This slide: fills the screen at ${fit.size} pt.`
   if (fit.size < fit.layout) return `This slide: fitted to ${fit.size} pt.`
   return "This slide: no shrink needed."
 }
@@ -144,8 +145,8 @@ export function LayoutsDrawer() {
         </p>
         {wordSize !== WORD_SIZE_MIN && (
           <Helper>
-            Word size in Settings is {wordSize}%, so the screens show these words bigger than here
-            and split them into more slides.
+            Word size in Settings is {wordSize}%, so the screens can show these words bigger than
+            here, on more slides.
           </Helper>
         )}
         {fitChip(fit) && <span className="sr-only">{fitChip(fit)}</span>}

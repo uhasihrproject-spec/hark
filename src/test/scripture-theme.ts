@@ -1,5 +1,16 @@
 import { BUILTIN_THEMES } from "@/lib/builtin-themes"
 
+/** Classic Dark with wide margins, so a few verses are enough to need another slide. */
+export const roomyMarginTheme = {
+  ...BUILTIN_THEMES[0],
+  layout: {
+    ...BUILTIN_THEMES[0].layout,
+    textAreaWidth: 80,
+    textAreaHeight: 80,
+    padding: { top: 60, right: 80, bottom: 60, left: 80 },
+  },
+}
+
 export function oneLineScriptureTheme(id: string, chars: number) {
   const base = BUILTIN_THEMES[0]
   return {

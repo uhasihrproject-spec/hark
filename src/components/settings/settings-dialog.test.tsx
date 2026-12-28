@@ -600,16 +600,29 @@ describe("SettingsDialog", () => {
 })
 
 describe("Words on screen", () => {
+  it("fills the screen until the operator turns it off", () => {
+    useSettingsStore.setState({ fillScreen: true })
+    open("words")
+    const toggle = document.getElementById("fill-screen") as HTMLButtonElement
+    expect(toggle.labels[0]?.textContent).toBe("Fill the screen")
+    expect(toggle.getAttribute("aria-checked")).toBe("true")
+    act(() => toggle.click())
+    expect(useSettingsStore.getState().fillScreen).toBe(false)
+    expect(toggle.getAttribute("aria-checked")).toBe("false")
+    act(() => toggle.click())
+    expect(useSettingsStore.getState().fillScreen).toBe(true)
+  })
+
   it("turns Keep words large off and says words shrink before they move on", () => {
     useSettingsStore.setState({ keepWordsLarge: true })
     open("words")
     const toggle = document.getElementById("keep-words-large")!
     expect(toggle.getAttribute("aria-checked")).toBe("true")
-    expect(dialog().textContent).toContain("Words stay at their theme's size.")
+    expect(dialog().textContent).toContain("Words never get smaller than the word size below.")
     act(() => toggle.click())
     expect(useSettingsStore.getState().keepWordsLarge).toBe(false)
     expect(toggle.getAttribute("aria-checked")).toBe("false")
-    expect(dialog().textContent).toContain("down to three quarters of their size")
+    expect(dialog().textContent).toContain("shrink to three quarters of the word size below")
   })
 })
 

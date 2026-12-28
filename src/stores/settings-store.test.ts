@@ -125,6 +125,7 @@ describe("settings store", () => {
       tourOffered: true,
       hotkeys: { blank: "KeyH" },
       keyLayout: 2,
+      fillScreen: false,
       keepWordsLarge: false,
       wordSize: 140,
       summariesEnabled: false,
@@ -160,6 +161,24 @@ describe("settings store", () => {
     await hydrateSettings()
 
     expect(useSettingsStore.getState().hotkeys).toEqual({ blank: "KeyH" })
+  })
+
+  it("fills the screen by default, saves Fill the screen and loads it back", async () => {
+    mockGet.mockImplementation(async (key: string) => (key === "fillScreen" ? "yes" : null))
+    const first = await import("./settings-store")
+    await first.hydrateSettings()
+    // A saved value that is not on or off falls back to on.
+    expect(first.useSettingsStore.getState().fillScreen).toBe(true)
+
+    first.useSettingsStore.getState().setFillScreen(false)
+    await flushSave()
+    expect(mockSet).toHaveBeenCalledWith("fillScreen", false)
+
+    vi.resetModules()
+    mockGet.mockImplementation(async (key: string) => (key === "fillScreen" ? false : null))
+    const next = await import("./settings-store")
+    await next.hydrateSettings()
+    expect(next.useSettingsStore.getState().fillScreen).toBe(false)
   })
 
   it("keeps words large by default, saves Keep words large and loads it back", async () => {

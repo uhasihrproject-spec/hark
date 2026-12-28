@@ -1,5 +1,6 @@
 /** Measuring whether the words can be read. */
 import { ensureThemeImages, collectThemeImageUrls } from "@/lib/theme-images"
+import { asShown } from "../as-shown"
 import { themeUi } from "../studio-ui"
 import { measureReadability } from "@/lib/readability"
 import { shown } from "./edit"
@@ -25,7 +26,7 @@ export function measureAll(): void {
   // failed is done: the output draws the fallback, so measure that.
   if (!ready && collectThemeImageUrls(t).some((u) => !readCache.get(u)?.complete)) return
   themeUi.set({
-    readability: samples.map((s) => measureReadability(t, s.verse, readCache)),
+    readability: samples.map((s) => measureReadability(t, asShown(t, s.verse), readCache)),
     readSkipped: false,
   })
 }

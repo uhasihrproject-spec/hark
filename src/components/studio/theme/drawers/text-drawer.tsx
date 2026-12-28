@@ -1,13 +1,13 @@
 /** Text: how the verse and its reference are set. */
 import { useBroadcastStore } from "@/stores"
 import { logoOf, setReference, edit, addLabel, pickLogo, placeLogo } from "../actions"
-import { Section, Chip } from "../../shell"
+import { Section, Chip, Helper } from "../../shell"
 import { RoleRow } from "../role-row"
 import { SwitchRow } from "../../fields"
 import { Button } from "@/components/ui/button"
 import { TagIcon, ImagePlusIcon } from "lucide-react"
 import { focusAdded } from "../focus"
-import { themeUi } from "../studio-ui"
+import { themeUi, useThemeUi } from "../studio-ui"
 import { FONT_PAIRS } from "../fonts"
 import { cn } from "@/lib/utils"
 
@@ -22,6 +22,7 @@ export function TextDrawer() {
   const numbers = useBroadcastStore((s) => s.draftTheme?.verseNumbers.visible ?? true)
   const hasLogo = useBroadcastStore((s) => !!logoOf(s.draftTheme))
   const hasLabel = useBroadcastStore((s) => !!s.draftTheme?.label)
+  const fit = useThemeUi((s) => s.fit)
   if (!verse || !reference) return null
   const same = reference.fontSize === verse.fontSize
   return (
@@ -51,6 +52,12 @@ export function TextDrawer() {
             </div>
           </RoleRow>
         </div>
+        {fit && (
+          <Helper>
+            Fill the screen is on in Settings, so these words show at {fit.size} pt, not{" "}
+            {fit.layout} pt.
+          </Helper>
+        )}
         <SwitchRow
           label="Verse numbers"
           checked={numbers}
