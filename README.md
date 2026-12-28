@@ -34,7 +34,7 @@ B blanks the room without losing what was up. Press it again to bring the same i
 - Design scripture and song themes with backgrounds, type, shadows and outlines.
 - Run from a phone with a 6-digit code, on the same Wi-Fi or through a relay from anywhere, with a pulpit view for the preacher. Stream Deck, TouchOSC and scripts work over OSC and HTTP. See [documentation/remote-control.md](documentation/remote-control.md).
 
-The installer comes with the King James Version, the SDA Hymnal and 173 public domain hymns. More Bibles (BSB, ASV, YLT, Reina-Valera, Darby French, Bíblia Livre, Elberfelder, Chinese Union) and hymnals (Presbyterian Hymnal in English and Twi, New Catholic Hymnal, Catholic Hymnal) are one press of Add away: Bibles in Settings > Bible version, hymnals in Manage hymnals in the Library. They come from [harkworship/hark-packs](https://github.com/harkworship/hark-packs).
+The installer comes with the King James Version, the SDA Hymnal and 174 public domain hymns. More Bibles (BSB, ASV, YLT, Reina-Valera, Darby French, Bíblia Livre, Elberfelder, Chinese Union) and hymnals (Presbyterian Hymnal in English and Twi, New Catholic Hymnal, Catholic Hymnal) are one press of Add away: Bibles in Settings > Bible version, hymnals in Manage hymnals in the Library. They come from [harkworship/hark-packs](https://github.com/harkworship/hark-packs).
 
 ## Building from source
 
