@@ -5,8 +5,11 @@ import { PIECE_SHELL } from "@/components/ui/piece"
 import { useState, useEffect } from "react"
 import { EmptyObject } from "@/components/ui/empty-state"
 import { usePreviewSide, useScreenSide } from "./sides"
+import { useRemembered } from "../library-look"
 import { Half, SlidesMore } from "./half"
-import type { SideView, Side } from "./side"
+import type { SideView, Side, View } from "./side"
+
+const VIEWS: { value: View }[] = [{ value: "list" }, { value: "grid" }]
 
 /**
  * The Slides piece: a bar of two lists. The left half is what is in Preview,
@@ -19,6 +22,9 @@ import type { SideView, Side } from "./side"
  * When only one side has anything, its list fills the bar and the other side
  * says why it is missing in the header. An image or video has no parts: its
  * half holds the media bar instead.
+ *
+ * Both halves lay their parts out the same way, as a list or a grid, and the
+ * choice is kept for the next start.
  */
 export function SlideStrip() {
   const preview = usePreviewSide()
@@ -26,6 +32,9 @@ export function SlideStrip() {
   const both = preview.kind !== "none" && screen.kind !== "none"
   const arrived = useArrival(preview.kind !== "none", screen.kind !== "none")
   const leaving = useLeaving(preview, screen)
+  const [view, setView] = useRemembered("hark.slidesView", VIEWS, "list")
+  const lists = preview.kind === "list" || screen.kind === "list"
+  const layout = { view, pick: lists ? setView : null }
 
   return (
     <div data-slot="slides-piece" className={cn(PIECE_SHELL, "overflow-hidden")}>
@@ -40,6 +49,7 @@ export function SlideStrip() {
             <Half
               side="preview"
               view={preview}
+              layout={layout}
               alone={!both}
               status={both ? null : screen.status}
               enter={arrived === "preview"}
@@ -57,6 +67,7 @@ export function SlideStrip() {
             <Half
               side="screen"
               view={screen}
+              layout={layout}
               alone={!both}
               status={both ? null : "Nothing in Preview"}
               enter={arrived === "screen"}

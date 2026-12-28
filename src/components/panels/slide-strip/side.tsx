@@ -6,6 +6,15 @@ import { useBindings } from "@/lib/hotkeys-live"
 
 export const PIECE_TITLE = "Slides"
 
+/** How both halves lay their parts out. */
+export type View = "list" | "grid"
+
+export interface Layout {
+  view: View
+  /** Null while neither half has parts to lay out. */
+  pick: ((view: View) => void) | null
+}
+
 /** Which half of the bar: what is in Preview, or what is on screen. */
 export type Side = "preview" | "screen"
 
@@ -17,6 +26,7 @@ export interface Part {
   key: string
   /** The dim column: a number, a stanza's label or a passage page's verses. */
   label: string
+  /** All its words. A song's keep their lines. */
   words: string
   thumb?: ScheduleSlide["slide"]
   go: () => void
@@ -32,7 +42,9 @@ export interface SideView {
   title: string
   /** "Slide 2 of 4" and the like, or "Heard just now". */
   place: string
+  /** The words of the page that is up, when a verse takes more than one, and where they start in it. */
   pageWords?: string
+  pageStart?: number
   pageLabel?: string
   heard: boolean
   /** Build 2 of 3, on the outlined row of a deck on screen. */

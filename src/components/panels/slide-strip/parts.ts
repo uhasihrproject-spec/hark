@@ -19,9 +19,13 @@ export function partsOf(chapter: Verse[] | null, slides: ScheduleSlide[], side: 
 }
 
 export function chapterPage(slides: ScheduleSlide[], index: number) {
-  return slides.length > 1 && slides[index]
-    ? { pageLabel: `part ${index + 1} of ${slides.length}`, pageWords: wordsOf(slides[index]) }
-    : undefined
+  if (slides.length < 2 || !slides[index]) return undefined
+  const before = slides.slice(0, index).map((slide) => `${wordsOf(slide)} `)
+  return {
+    pageLabel: `part ${index + 1} of ${slides.length}`,
+    pageWords: wordsOf(slides[index]),
+    pageStart: before.join("").length,
+  }
 }
 
 /** Parts of a slide list. Songs lead with the stanza's label, decks with a thumbnail. */
@@ -32,7 +36,7 @@ function slideParts(
   return slides.map((slide, i) => {
     const words = wordsOf(slide)
     if (slide.slide) {
-      const title = slideTitle(slide.slide.elements)
+      const title = slideTitle(slide.slide.elements, Infinity)
       return {
         key: slide.id,
         label: String(i + 1),
@@ -68,7 +72,7 @@ function chapterParts(chapter: Verse[], side: Side): Part[] {
     parts = chapter.map((v) => ({
       key: `v${v.verse}`,
       label: String(v.verse),
-      words: v.text,
+      words: oneLine(v.text),
       ...(side === "preview"
         ? {
             go: () => scheduleActions.previewChapterVerse(v),
@@ -91,12 +95,22 @@ export function chapterAt(chapter: Verse[], verse: Verse, inFrame: boolean): num
   return inFrame && at >= 0 && chapter[at]!.text === verse.text ? at : -1
 }
 
-/** A part's words on one line: a song's first line, a passage's text. */
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim()
+
+/** All of a part's words: a passage's in one run, a song's line by line, with a second language after the first. */
 function wordsOf(slide: ScheduleSlide): string {
   if (slide.media) return slide.media.name
-  const text = slide.render.segments.map((s) => s.text).join(" ")
-  const first = slide.render.song ? text.split("\n").find((l) => l.trim()) : text
-  return (first ?? text).replace(/\s+/g, " ").trim() || slide.render.reference
+  const { song, segments, secondary, reference } = slide.render
+  const text = segments.map((s) => s.text).join(" ")
+  const words = song
+    ? [text, ...(secondary?.segments ?? []).map((s) => s.text)]
+        .join("\n")
+        .split("\n")
+        .map(oneLine)
+        .filter(Boolean)
+        .join("\n")
+    : oneLine(text)
+  return words || reference
 }
 
 /** What the item is called: a reference, a title or a file name. */
