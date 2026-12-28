@@ -266,6 +266,9 @@ type RowState = "default" | "in-preview" | "on-screen"
  * screen were on. Past rows are dimmer than the ones
  * to come. On the Preview side Enter shows the row, and is kept from the
  * global keys so it never Takes twice.
+ *
+ * Its state is `data-part`, not `data-state`: `:has()` rules watch `data-state`
+ * for dialogs and switches, so a change there restyles the whole window on every step.
  */
 const PartRow = memo(function PartRow({
   part,
@@ -305,7 +308,7 @@ const PartRow = memo(function PartRow({
       <button
         type="button"
         tabIndex={tabStop ? 0 : -1}
-        data-state={state}
+        data-part={state}
         data-cursor={current || undefined}
         data-live={(state === "on-screen" && !roomOff) || undefined}
         aria-current={current ? "true" : undefined}

@@ -94,7 +94,7 @@ const half = (side: "preview" | "screen") =>
 const rows = (side: "preview" | "screen") => [
   ...document.querySelectorAll<HTMLElement>(`[data-slot="slide-list"][data-side="${side}"] button`),
 ]
-const states = (side: "preview" | "screen") => rows(side).map((t) => t.dataset.state)
+const states = (side: "preview" | "screen") => rows(side).map((t) => t.dataset.part)
 const headerText = (side: "preview" | "screen", slot: string) =>
   half(side)?.querySelector(`[data-slot="${slot}"]`)?.textContent
 const titleOfHalf = (side: "preview" | "screen") => half(side)?.querySelector("h3")?.textContent
@@ -843,7 +843,7 @@ describe("slide strip scroll", () => {
         const list = document.querySelector<HTMLElement>(`ul[data-side="${side}"]`)!
         const row = list.querySelectorAll("button")[3]!
         act(() => void row.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })))
-        expect(row.dataset.state).not.toBe("default")
+        expect(row.dataset.part).not.toBe("default")
         act(() => vi.advanceTimersByTime(490))
         expect(list.scrollTop).toBe(0)
         act(() => vi.advanceTimersByTime(20))
@@ -959,7 +959,7 @@ describe("slide strip with a deck edited in the Studio", () => {
   ]
   const tileText = () => tiles().map((t) => t.textContent?.match(/text (s\d)/)?.[1])
   const onAir = () => useBroadcastStore.getState().programSlide?.id
-  const redTile = () => tiles().findIndex((t) => t.dataset.state === "on-screen")
+  const redTile = () => tiles().findIndex((t) => t.dataset.part === "on-screen")
 
   /** Save the deck from the Studio with these slides, as autosave does. */
   function saveInStudio(slides: Slide[]) {
