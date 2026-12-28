@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 import { StudioContextMenu, type MenuSpec } from "@/components/ui/menu"
 import { ROOM_OFF_WHY } from "@/components/ui/monitor"
 import { Reference } from "@/components/ui/reference"
-import { ArrowUpRightIcon, ListPlusIcon, Trash2Icon, XIcon } from "lucide-react"
+import { ArrowUpRightIcon, EyeIcon, ListPlusIcon, Trash2Icon, XIcon } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import {
   useBroadcastStore,
@@ -97,18 +97,22 @@ function useJustNow(at: number | undefined): boolean {
 
 type RowState = "show" | "on-air" | "shown"
 
-/** A side column of a window 1280 wide or less, where the word would push most references to a second line. */
-const ROUND_WHEN_NARROW =
-  "@max-[212px]/heard-card:size-10 @max-[212px]/heard-card:px-0! @max-[212px]/heard-card:[&>span]:sr-only"
-/** The tag takes its share of the row, so Show gives way sooner beside it. */
-const ROUND_BESIDE_SHOWN =
-  "@max-[280px]/heard-card:size-10 @max-[280px]/heard-card:px-0! @max-[280px]/heard-card:[&>span]:sr-only"
+/** A side column has no room for both words and the time, so Preview is a circle there. */
+const PREVIEW_FIT =
+  "border-control-line @max-[360px]/heard-card:size-10 @max-[360px]/heard-card:px-0! @max-[360px]/heard-card:[&>span]:sr-only piece-strip:@max-[212px]/heard-card:hidden"
+/** Show keeps its word longest: it loses the arrow first, and is a circle in a window 1280 wide or less. */
+const SHOW_FIT =
+  "@max-[260px]/heard-card:px-3.5! @max-[260px]/heard-card:[&>svg]:hidden @max-[212px]/heard-card:size-10 @max-[212px]/heard-card:px-0! @max-[212px]/heard-card:[&>span]:sr-only @max-[212px]/heard-card:[&>svg]:block"
+/** In a strip the Shown tag takes its share of the one line. */
+const SHOW_BESIDE_TAG =
+  "piece-strip:size-10 piece-strip:px-0! piece-strip:[&>span]:sr-only piece-strip:[&>svg]:block"
 
 /**
- * A heard verse or song (Figma "Heard row"): the reference with Show or an On
- * air tag, then the verse and when it was heard. One shown before says so and
- * keeps Show, since a preacher comes back to a verse. "Maybe" goes over one
- * Hark isn't sure of, as on the heard card. Right click,
+ * A heard verse or song (Figma "Heard row"): the reference with an On air or
+ * Shown tag, the verse, then when it was heard beside Preview and Show. One
+ * shown before keeps its buttons, since a preacher comes back to a verse. A
+ * strip has one line: the reference and the buttons.
+ * "Maybe" goes over one Hark isn't sure of, as on the heard card. Right click,
  * Shift F10 or the menu key open its menu, with Add to schedule and how Hark
  * heard it. Enter or Space on a row reached with Tab puts it in Preview.
  * Double click shows it.
@@ -148,6 +152,7 @@ function HeardRow({
   const when = justNow ? "Just now" : heardAt !== undefined ? clock(heardAt) : null
   const spec: MenuSpec = [
     { label: "Show", icon: ArrowUpRightIcon, onSelect: onShow },
+    { label: "Send to Preview", icon: EyeIcon, onSelect: onCue },
     { label: "Add to schedule", icon: ListPlusIcon, onSelect: onSchedule },
     "separator",
     { label: how, disabled: true },
@@ -163,16 +168,14 @@ function HeardRow({
         aria-label={maybe ? `Maybe ${reference}` : reference}
         aria-description={`${how}. Enter puts it in Preview. Shift F10 opens its menu.`}
         tabIndex={0}
-        className="@container/heard-card flex shrink-0 flex-col gap-1.5 rounded-md bg-inset p-3 outline-none focus-visible:shadow-focus piece-strip:w-64 piece-strip:max-w-full piece-strip:justify-center piece-strip:py-1.5 piece-thin:py-0 [@container_piece_(56px<height<=72px)]:py-0.5"
+        className="@container/heard-card flex shrink-0 flex-col gap-1.5 rounded-md bg-inset p-3 outline-none focus-visible:shadow-focus piece-strip:w-76 piece-strip:max-w-full piece-strip:flex-row piece-strip:items-center piece-strip:gap-2 piece-strip:py-1.5 piece-thin:py-0 [@container_piece_(56px<height<=72px)]:py-0.5"
         onDoubleClick={doublePress(onShow)}
         onKeyDown={(e) => {
           if (pressesRow(e)) onCue()
         }}
       >
-        {/* One side column wide, Show goes under the reference so the
-            reference keeps the width. A strip has no height for that. */}
-        <div className="flex min-h-10 flex-wrap items-center gap-2 piece-strip:flex-nowrap">
-          <div className="min-w-0 grow basis-16" title={`${reference} · ${how}`}>
+        <div className="flex min-w-0 items-center gap-2 piece-strip:grow">
+          <div className="min-w-0 grow" title={`${reference} · ${how}`}>
             {maybe && <p className="text-xs leading-none font-semibold text-text-2">Maybe</p>}
             <p className="font-display text-xl leading-tight font-medium text-text @max-[160px]/heard-card:text-base">
               <Reference name={reference} className="flex-wrap piece-strip:flex-nowrap" />
@@ -185,38 +188,51 @@ function HeardRow({
               Shown
             </Badge>
           )}
-          {state === "on-air" ? (
-            <AirTag />
-          ) : (
-            // In a narrow card Show becomes a circle, so the reference keeps the room.
-            <Button
-              variant="secondary"
-              className={state === "shown" ? ROUND_BESIDE_SHOWN : ROUND_WHEN_NARROW}
-              onClick={onShow}
-              aria-label={`Show ${reference}`}
-            >
-              <ArrowUpRightIcon />
-              <span>Show</span>
-            </Button>
-          )}
+          {state === "on-air" && <AirTag />}
         </div>
         {text && (
           <p className="line-clamp-3 text-base leading-[1.45] tracking-[-0.005em] text-text-2 piece-strip:hidden">
             {text}
           </p>
         )}
-        <p
-          data-part="meta"
-          className={cn(
-            "text-sm leading-[1.4] tracking-[-0.005em] piece-strip:hidden",
-            justNow || (newest && when === null) ? "text-hear" : "text-text-2",
+        {/* As tall without the buttons, so a row going on air doesn't move the ones below it. */}
+        <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 @max-[160px]/heard-card:min-h-16 @max-[160px]/heard-card:content-start piece-strip:min-h-0 piece-strip:shrink-0">
+          <p
+            data-part="meta"
+            className={cn(
+              "min-w-0 grow basis-16 text-sm leading-[1.4] tracking-[-0.005em] piece-strip:hidden",
+              justNow || (newest && when === null) ? "text-hear" : "text-text-2",
+            )}
+          >
+            {[when, meta].filter(Boolean).join(" · ")}
+            {state === "shown" && (
+              <span className="hidden @max-[160px]/heard-card:inline"> · Shown</span>
+            )}
+          </p>
+          {state !== "on-air" && (
+            <div className="ml-auto flex gap-1.5">
+              <Button
+                variant="outline"
+                className={PREVIEW_FIT}
+                onClick={onCue}
+                aria-label={`Send ${reference} to Preview`}
+                title="Send to Preview"
+              >
+                <EyeIcon />
+                <span>Preview</span>
+              </Button>
+              <Button
+                variant="secondary"
+                className={cn(SHOW_FIT, state === "shown" && SHOW_BESIDE_TAG)}
+                onClick={onShow}
+                aria-label={`Show ${reference}`}
+              >
+                <ArrowUpRightIcon />
+                <span>Show</span>
+              </Button>
+            </div>
           )}
-        >
-          {[when, meta].filter(Boolean).join(" · ")}
-          {state === "shown" && (
-            <span className="hidden @max-[160px]/heard-card:inline"> · Shown</span>
-          )}
-        </p>
+        </div>
       </div>
     </StudioContextMenu>
   )
@@ -328,11 +344,15 @@ function useEntries(): HeardEntry[] {
   return heardEntries(detections, verseAt, songs, songAt)
 }
 
+/** How long the pointer has to rest off the buttons before the rows move. */
+const OFF_BUTTON_MS = 500
+
 /**
  * The rows to draw. One heard while the pointer is on its way to a row waits,
  * since the newest goes on top and pushes the rest down: the press meant for
- * one verse would show another. `tooSoon` turns away a press made just as the
- * rows moved.
+ * one verse would show another. On a button that is 2 seconds after it stops,
+ * elsewhere half a second, since a hand that rests there is not about to press.
+ * `tooSoon` turns away a press made just as the rows moved.
  */
 function useSteadyRows(list: RefObject<HTMLElement | null>, entries: HeardEntry[]) {
   const order = entries.map((e) => e.key).join("\n")
@@ -349,7 +369,9 @@ function useSteadyRows(list: RefObject<HTMLElement | null>, entries: HeardEntry[
     const catchUp = () => setDrawn({ order, at: Date.now() })
     const forget = drawsHeard({ top, movedAt: drawn.at, catchUp })
     const callOff =
-      list.current && order !== drawn.order ? afterAim(list.current, catchUp) : undefined
+      list.current && order !== drawn.order
+        ? afterAim(list.current, catchUp, OFF_BUTTON_MS)
+        : undefined
     return () => {
       forget()
       callOff?.()
