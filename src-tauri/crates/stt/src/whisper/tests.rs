@@ -116,6 +116,47 @@ async fn speech_that_ends_on_a_silent_cut_still_closes_the_utterance() {
     assert!(chunks[..chunks.len() - 1].iter().all(|chunk| !chunk.samples.is_empty()));
 }
 
+/// "John three sixteen", a breath, and on. What reaches the worker, by start and whether it closes.
+async fn read_with_a_breath(took_ms: u64, waiting: bool) -> Vec<(u64, bool)> {
+    let (audio_tx, mut audio_rx) = mpsc::channel(512);
+    let (events, _rx) = mpsc::channel(16);
+    let work = Arc::new(WorkQueue::default());
+    work.took_ms.store(took_ms, Ordering::Release);
+    work.state.lock().unwrap().waiting = waiting;
+    for index in 0..200 {
+        audio_tx.try_send(frame(index, if (90..104).contains(&index) { 0.0 } else { 0.1 })).unwrap();
+    }
+    drop(audio_tx);
+    collect(&mut audio_rx, &mut Chunks::new(), work.clone(), &events, &AtomicBool::new(true)).await;
+    std::iter::from_fn(|| work.next()).map(|chunk| (chunk.start_ms, chunk.speech_final)).collect()
+}
+
+#[tokio::test]
+async fn a_breath_sends_the_words_before_it_without_ending_the_speech() {
+    let after_the_breath = 102 * FRAME_MS;
+    assert_eq!(read_with_a_breath(400, true).await, [(0, false), (after_the_breath, true)]);
+    assert_eq!(read_with_a_breath(400, false).await, [(0, true)], "the worker was decoding");
+    assert_eq!(read_with_a_breath(0, true).await, [(0, true)], "nothing decoded yet to judge by");
+    assert_eq!(read_with_a_breath(2_600, true).await, [(0, true)], "a slow computer");
+}
+
+#[test]
+fn the_worker_is_free_only_while_it_waits_for_speech() {
+    let work = Arc::new(WorkQueue::default());
+    work.took_ms.store(500, Ordering::Release);
+    assert_eq!(work.spare(), None, "the worker hasn't come for its first chunk");
+    let worker = std::thread::spawn({
+        let work = work.clone();
+        move || (work.next().map(|chunk| chunk.start_ms), work.spare())
+    });
+    while work.spare().is_none() {
+        std::thread::yield_now();
+    }
+    assert_eq!(work.spare(), Some(Duration::from_secs(1)));
+    work.push(chunk(7), Limit::Chunks(QUEUED_CHUNKS));
+    assert_eq!(worker.join().unwrap(), (Some(7), None), "it is decoding");
+}
+
 #[tokio::test]
 async fn a_gap_in_the_audio_closes_the_words_before_it() {
     // The computer slept, or its sound was cut, between the two halves.

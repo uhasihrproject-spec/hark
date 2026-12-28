@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use hark_audio::{AudioFrame, FRAME_MS, FRAME_SAMPLES, SAMPLE_RATE};
 
 /// A forced cut looks for a pause from here to `MAX_FRAMES`. On the JFK clip a 4 s floor had
@@ -5,6 +7,12 @@ use hark_audio::{AudioFrame, FRAME_MS, FRAME_SAMPLES, SAMPLE_RATE};
 /// the wait for its words, stays 5.2 s.
 const MIN_CUT_FRAMES: usize = (3_000 / FRAME_MS) as usize;
 const MAX_FRAMES: usize = (5_200 / FRAME_MS) as usize;
+/// With the worker free, a pause this long ends a chunk early, so a reference said before a breath
+/// doesn't wait for 5.2 s to fill. It is longer than the gaps inside words and shorter than the
+/// 750 ms that ends the speech.
+const PAUSE_FRAMES: usize = (240 / FRAME_MS) as usize;
+/// The shortest chunk a pause may end. Whisper mishears a word or two on their own.
+const MIN_EARLY_FRAMES: usize = (1_500 / FRAME_MS) as usize;
 const MIN_DECODE_SAMPLES: usize = SAMPLE_RATE as usize / 10;
 pub(super) const VOICE_RMS: f32 = crate::WHISPER_VOICE_RMS;
 
@@ -34,6 +42,17 @@ impl Chunks {
     /// Samples of the frames held for the next chunk that are speech, not silence.
     pub(super) fn voiced_samples(&self) -> usize {
         self.energy.iter().filter(|&&rms| rms >= VOICE_RMS).count() * FRAME_SAMPLES
+    }
+
+    /// Whether the speaker has paused with enough said to be worth reading now. `spare` is how
+    /// much must be gathered for the worker to keep up, or None while it is busy.
+    pub(super) fn paused(&self, spare: Option<Duration>) -> bool {
+        let Some(spare) = spare else { return false };
+        let gathered = self.energy.len();
+        gathered >= MIN_EARLY_FRAMES
+            && gathered as u128 * u128::from(FRAME_MS) >= spare.as_millis()
+            && self.energy[gathered - PAUSE_FRAMES..].iter().all(|&rms| rms < VOICE_RMS)
+            && self.energy.iter().any(|&rms| rms >= VOICE_RMS)
     }
 
     /// The lower bound prevents taking a tiny cut every time one word is quiet.
@@ -155,6 +174,24 @@ mod tests {
         assert!(chunks.cut(true, |_, start_ms| started = Some(start_ms)));
         assert_eq!(started, Some(5_200));
         assert_eq!(chunks.voiced_samples(), 0);
+    }
+
+    #[test]
+    fn a_pause_is_taken_early_only_with_enough_said_and_the_worker_free() {
+        let after = |speech: u64, quiet: u64, spare: Option<u64>| {
+            let mut chunks = Chunks::new();
+            for ms in (0..speech + quiet).step_by(20) {
+                let rms = if ms < speech { 0.1 } else { 0.0 };
+                chunks.push(&frame(ms, rms), rms);
+            }
+            chunks.paused(spare.map(Duration::from_millis))
+        };
+        assert!(after(1_300, 240, Some(400)));
+        assert!(!after(1_300, 220, Some(400)), "a gap between two words");
+        assert!(!after(1_000, 240, Some(400)), "too little for Whisper to go on");
+        assert!(!after(1_300, 240, None), "the worker is busy");
+        assert!(!after(2_000, 240, Some(3_000)), "a computer this slow would fall behind");
+        assert!(!after(0, 2_000, Some(400)), "nobody spoke");
     }
 
     #[test]
