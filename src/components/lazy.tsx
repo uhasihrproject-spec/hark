@@ -1,20 +1,26 @@
-import { useState, type ComponentProps, type ComponentType } from "react"
+import { useState, type ComponentProps, type ComponentType, type ReactNode } from "react"
 import { loadLater } from "@/components/load-later"
 import { Overlay } from "@/components/overlay"
 import { saveBeforeLeaving } from "@/components/studio/save-on-close"
 import { Loader } from "@/components/ui/loader"
 import { useBroadcastStore } from "@/stores/broadcast-store"
 import { usePresentationStore } from "@/stores/presentation-store"
+import { useSermonNotesStore } from "@/stores/sermon-notes-store"
 
 /**
  * Mount a heavy component the first time `open` turns true, then keep it
  * mounted so closing still animates and reopening is instant. Until then the
- * browser never downloads or parses its code: the Studio and the theme
- * designer.
+ * browser never downloads or parses its code: the Studio, the theme designer
+ * and the sermon notes.
  */
 function onFirstOpen<P extends { onCloseAutoFocus?: (e: Event) => void } = object>(
   overlay: Omit<ComponentProps<typeof Overlay>, "children">,
   load: () => Promise<ComponentType<P>>,
+  fallback: ReactNode = (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-canvas text-on-canvas">
+      <Loader size={32} label="Opening the editor" />
+    </div>
+  ),
 ) {
   const { useOpen } = overlay
   const Component = loadLater(load)
@@ -25,14 +31,7 @@ function onFirstOpen<P extends { onCloseAutoFocus?: (e: Event) => void } = objec
     if (!wanted) return null
     return (
       <Overlay {...overlay} onCloseAutoFocus={props.onCloseAutoFocus}>
-        <Component
-          {...props}
-          fallback={
-            <div className="fixed inset-0 z-50 grid place-items-center bg-canvas text-on-canvas">
-              <Loader size={32} label="Opening the editor" />
-            </div>
-          }
-        />
+        <Component {...props} fallback={fallback} />
       </Overlay>
     )
   }
@@ -61,4 +60,14 @@ export const ThemeDesigner = onFirstOpen(
     note: "Closing this drops theme changes you haven't saved.",
   },
   () => import("@/components/broadcast/theme-designer").then((m) => m.ThemeDesigner),
+)
+
+export const SermonNotes = onFirstOpen(
+  {
+    name: "Sermon notes",
+    useOpen: () => useSermonNotesStore((s) => s.open),
+    close: () => useSermonNotesStore.setState({ open: false }),
+  },
+  () => import("@/components/sermon/notes-dialog").then((m) => m.NotesDialog),
+  null,
 )

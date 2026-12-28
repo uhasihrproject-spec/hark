@@ -3,6 +3,7 @@ import { CalendarPlusIcon, DownloadIcon, MonitorUpIcon, RefreshCwIcon } from "lu
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { PieceMore } from "@/components/ui/panel-header"
+import { openSermonNotes } from "@/stores/sermon-notes-store"
 import { summaryDeck, useSummaryDeck } from "@/engine/summary-deck"
 import { SummaryThemeDialog } from "../summary-theme-picker"
 import { cn } from "@/lib/utils"
@@ -108,6 +109,7 @@ export function SummaryFooter({
         <DropdownMenuItem disabled={dropped === 0} onSelect={sermon.bringBackDropped}>
           Bring back dropped points
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={openSermonNotes}>Share notes with a code…</DropdownMenuItem>
       </PieceMore>
       <SummaryThemeDialog
         open={pickTheme}

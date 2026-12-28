@@ -5,6 +5,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::*;
+use crate::protocol::NoteScripture;
 use crate::store::tests::TempDir;
 use crate::testing::{Recorded, Reply, Stub};
 
@@ -456,6 +457,47 @@ async fn declining_an_invite_accepts_an_empty_204() {
     let id = Uuid::new_v4();
     client(&stub.url, &dir).decline_invite(id).await.unwrap();
     assert_eq!(stub.requests()[0].path, format!("/v1/invites/{id}/decline"));
+}
+
+#[tokio::test]
+async fn sharing_notes_puts_them_at_the_sermon_and_reads_the_address() {
+    let stub = Stub::start(|_| {
+        Reply::json(
+            200,
+            &json!({"url": "https://hark.example/n/abc", "expires_at": "2027-12-27T12:00:00Z"}),
+        )
+    })
+    .await;
+    let dir = TempDir::new();
+    seed(&dir, "a1", "r1", 900);
+    let id = Uuid::new_v4();
+    let notes = NotesRequest {
+        title: "Grace".into(),
+        preached_on: "2026-12-27".into(),
+        points: vec!["Grace comes first.".into()],
+        scriptures: vec![NoteScripture {
+            reference: "John 3:16".into(),
+            version: Some("NIV".into()),
+            text: None,
+        }],
+    };
+    let page = client(&stub.url, &dir).share_notes(id, &notes).await.unwrap();
+    assert_eq!(page.url, "https://hark.example/n/abc");
+    let seen = &stub.requests()[0];
+    assert_eq!(seen.method, "PUT");
+    assert_eq!(seen.path, format!("/v1/notes/{id}"));
+    assert_eq!(body_of(seen), serde_json::to_value(&notes).unwrap());
+}
+
+#[tokio::test]
+async fn taking_notes_down_accepts_an_empty_204() {
+    let stub = Stub::start(|_| Reply::text(204, "")).await;
+    let dir = TempDir::new();
+    seed(&dir, "a1", "r1", 900);
+    let id = Uuid::new_v4();
+    client(&stub.url, &dir).remove_notes(id).await.unwrap();
+    let seen = &stub.requests()[0];
+    assert_eq!((seen.method.as_str(), seen.path.as_str()), ("DELETE", format!("/v1/notes/{id}").as_str()));
 }
 
 #[tokio::test]

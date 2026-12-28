@@ -1,6 +1,7 @@
 /** Saves the summary of an ended sermon, on its own or from the Save card. */
 import { useSettingsStore } from "@/stores/settings-store"
 import { invoke } from "@tauri-apps/api/core"
+import { openSermonNotes } from "@/stores/sermon-notes-store"
 import { useSermonSummaryStore } from "@/stores/sermon-summary-store"
 import { notify } from "../notify"
 import { folderInWords, baseName } from "@/lib/sermon-export"
@@ -254,6 +255,8 @@ function showOffer(e: Ended, draft: boolean) {
     id: offerId(e.generation),
     detail,
     action: { label: "Save", run: () => void saveEnded(e) },
+    // The notes are made from the piece's points, which an earlier sermon has left.
+    alt: earlier ? undefined : { label: "Share notes", run: openSermonNotes },
     ms: OFFER_MS,
     // A problem with the mic or the stop says more than this does, and the
     // sermon timer's Undo can go up at the same moment. It shows after them.
