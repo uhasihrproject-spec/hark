@@ -57,7 +57,7 @@ it("changes what's on screen only from these files", () => {
 
 it("asks for something to go on screen only from these files", () => {
   const asks =
-    /\b(?:scheduleActions|bibleActions)\.(?:commitLive|take\w*|show\w*|live\w+|selectSlide|nextSlide|prevSlide|firstSlide|lastSlide|nextItem|prevItem)\b|\btakePreview\(/
+    /\b(?:scheduleActions|bibleActions)\.(?:commitLive|take\w*|show\w*|live\w+|selectSlide|nextSlide|prevSlide|firstSlide|lastSlide|nextItem|prevItem|switchVersion)\b|\btakePreview\(/
   expect(
     filesWith(asks),
     "Nothing reaches the room by accident. Say in the pull request what the operator presses to " +
@@ -70,6 +70,7 @@ it("asks for something to go on screen only from these files", () => {
     "components/panels/slide-strip/half.tsx",
     "components/panels/slide-strip/parts.ts",
     "components/panels/songs-tab.tsx",
+    "components/panels/version-picker.tsx",
     "engine/detection.ts",
     "engine/heard-today.ts",
     "engine/key-steps.ts",

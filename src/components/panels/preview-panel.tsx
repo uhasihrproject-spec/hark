@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { PanelHeader } from "@/components/ui/panel-header"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { StagePreview, STAGE_FIT } from "@/components/ui/stage-preview"
@@ -13,12 +14,14 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { summaryDeck, summaryDeckOf, summaryLabel, useSummaryDeck } from "@/engine/summary-deck"
 import { SummaryThemePicker } from "@/components/sermon/summary-theme-picker"
-import { ArrowUpRightIcon, CornerDownLeftIcon, XIcon } from "lucide-react"
+import { ArrowUpRightIcon, BookOpenIcon, CornerDownLeftIcon, XIcon } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import { useBroadcastStore, scheduleActions } from "@/stores"
 import { pickThemeForKind } from "@/stores/broadcast-store"
 import { useOutputStore } from "@/stores/output-store"
 import { isNonWide } from "@/lib/screen-geometry"
+import { useSwitchable } from "@/hooks/use-switchable"
+import { VersionButton, VersionDialog } from "./version-picker"
 
 /**
  * Preview shows what the operator is lining up. Selecting a verse, stanza,
@@ -47,16 +50,27 @@ export function PreviewPanel() {
   const deckOwn = useSummaryDeck((s) => (summaryId ? (s.decks[summaryId]?.themeId ?? null) : null))
   const hasPreview = preview !== null || previewMedia !== null || previewSlide !== null
 
+  const switchable = useSwitchable("preview") !== null
+  const [pickVersion, setPickVersion] = useState(false)
+
   return (
     <div data-slot="preview-panel" className={MONITOR_SHELL}>
       <PanelHeader
         title="Preview"
         className={MONITOR_HEADER}
         menu={
-          <DropdownMenuItem disabled={!hasPreview} onSelect={() => scheduleActions.clearCue()}>
-            <XIcon />
-            Clear preview
-          </DropdownMenuItem>
+          <>
+            {switchable && (
+              <DropdownMenuItem onSelect={() => setPickVersion(true)}>
+                <BookOpenIcon />
+                Bible version…
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem disabled={!hasPreview} onSelect={() => scheduleActions.clearCue()}>
+              <XIcon />
+              Clear preview
+            </DropdownMenuItem>
+          </>
         }
       />
       <div data-slot="preview-content" className={MONITOR_CONTENT}>
@@ -104,6 +118,7 @@ export function PreviewPanel() {
             <span className="@max-[80px]/controls:sr-only">Show</span>
             <CornerDownLeftIcon aria-hidden className="size-4 @max-[224px]/controls:hidden" />
           </Button>
+          <VersionButton side="preview" className="@max-[224px]/controls:hidden" />
           {summaryId && (
             <SummaryThemePicker
               own={deckOwn}
@@ -121,6 +136,7 @@ export function PreviewPanel() {
           </span>
         </div>
       </div>
+      <VersionDialog side="preview" open={pickVersion} onOpenChange={setPickVersion} />
     </div>
   )
 }

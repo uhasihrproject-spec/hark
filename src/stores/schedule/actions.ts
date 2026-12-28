@@ -19,6 +19,7 @@ import { itemSlides, clamp } from "./slides"
 import { singleVerse, sameWords, waiting, chapterVerseItem, stepInChapter } from "./chapter"
 import { clearCue, justMovedOn, takePreview } from "./take"
 import { liveStepTarget } from "./step"
+import { switchVersion } from "./version"
 
 export const scheduleActions = {
   /** Cue a Bible verse into Preview. `source` says where it came from, such as the heard card. */
@@ -184,6 +185,7 @@ export const scheduleActions = {
   },
 
   clearCue,
+  switchVersion,
 
   /**
    * Send the cued item to the live program. It becomes the live item, and
