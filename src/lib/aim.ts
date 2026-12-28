@@ -21,10 +21,11 @@ if (typeof window !== "undefined") {
  * Do something nobody pressed for that moves the rows of `box`, such as a
  * scroll to a verse just heard, once the pointer is no longer on its way to
  * one of them: at once, when it leaves, or when it has rested a while. Without
- * this the press lands on whichever row slid under it. Returns how to call it
- * off.
+ * this the press lands on whichever row slid under it. `offButton` is how long
+ * it has to rest off the buttons of `box`, when only those act on one press.
+ * Returns how to call it off.
  */
-export function afterAim(box: Element, move: () => void): () => void {
+export function afterAim(box: Element, move: () => void, offButton = AIM_MS): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
   const callOff = () => {
     clearTimeout(timer)
@@ -35,7 +36,10 @@ export function afterAim(box: Element, move: () => void): () => void {
     move()
   }
   const check = () => {
-    const wait = aim.over.includes(box) ? aim.at + AIM_MS - performance.now() : 0
+    // Still in `box`: Show goes from under the pointer when its row goes on air.
+    const onButton = aim.over.some((el) => el instanceof HTMLButtonElement && box.contains(el))
+    const rest = onButton ? AIM_MS : offButton
+    const wait = aim.over.includes(box) ? aim.at + rest - performance.now() : 0
     if (wait > 0) timer = setTimeout(check, wait)
     else go()
   }
