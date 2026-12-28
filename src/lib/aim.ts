@@ -3,6 +3,8 @@ const AIM_MS = 2000
 
 /** What the pointer was over when it last moved or pressed, inside out, and when. */
 let aim = { over: [] as EventTarget[], at: -AIM_MS }
+/** Whether a key has been pressed since. */
+let keyed = false
 
 if (typeof window !== "undefined") {
   let spot = ""
@@ -12,10 +14,15 @@ if (typeof window !== "undefined") {
     if (e.type === "pointermove" && now === spot) return
     spot = now
     aim = { over: e.composedPath(), at: performance.now() }
+    keyed = false
   }
   window.addEventListener("pointermove", note, { capture: true, passive: true })
   window.addEventListener("pointerdown", note, { capture: true, passive: true })
+  window.addEventListener("keydown", () => void (keyed = true), { capture: true, passive: true })
 }
+
+/** Whether a key came after the pointer last moved, so nobody is reaching for a row. */
+export const onKeys = () => keyed
 
 /**
  * Do something nobody pressed for that moves the rows of `box`, such as a

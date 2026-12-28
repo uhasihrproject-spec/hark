@@ -271,6 +271,109 @@ describe("slide strip", () => {
     }
   })
 
+  it("gives a song's part all its lines, and the second language's after them", async () => {
+    const hymn = { ...song("h1", "Holy"), displayMode: "both" } as ScheduleItem
+    if (hymn.kind !== "song") throw new Error("not a song")
+    hymn.sections[0]!.text = "Holy, holy, holy\n  Lord God Almighty\nEarly in the morning"
+    hymn.pairedSections = [{ ...hymn.sections[0]!, text: "Kronkron, kronkron\nAwurade Nyankopon" }]
+    useScheduleStore.setState({ items: [hymn] })
+    scheduleActions.selectItem(hymn.id)
+    await act(async () => root.render(<SlideStrip />))
+    const lines = rows("preview")
+      .map((r) => r.querySelector('[data-slot="slide-words"]')!.textContent)
+      .join("\n")
+    expect(lines).toContain("Holy, holy, holy\nLord God Almighty")
+    expect(lines).toContain("Early in the morning")
+    expect(lines).toContain("Awurade Nyankopon")
+    // A screen reader hears them in one run.
+    expect(rows("preview")[0].getAttribute("aria-label")).toMatch(
+      /^Verse 1a?, Holy, holy, holy Lord/,
+    )
+    expect(cutText(document.querySelector('[data-slot="slide-list"]')!)).toEqual([])
+  })
+
+  describe("list or grid", () => {
+    const choice = (name: string) =>
+      document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)
+    const looks = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-slot="slide-list"]')].map(
+        (l) => l.dataset.view,
+      )
+
+    afterEach(() => localStorage.clear())
+
+    it("opens as a list, turns both halves into a grid, and keeps that for next time", async () => {
+      const hymn = song("h1", "Holy")
+      useScheduleStore.setState({ items: [hymn] })
+      scheduleActions.takeItem(hymn.id)
+      scheduleActions.selectItem(hymn.id, 1)
+      await act(async () => root.render(<SlideStrip />))
+      expect(looks()).toEqual(["list", "list"])
+
+      await act(async () => choice("Show as a grid")!.click())
+      expect(looks()).toEqual(["grid", "grid"])
+      expect(states("preview")).toEqual(["default", "in-preview", "default"])
+      expect(choice("Show as a grid")).toBeNull()
+
+      await act(async () => root.unmount())
+      root = createRoot(document.body.appendChild(document.createElement("div")))
+      await act(async () => root.render(<SlideStrip />))
+      expect(looks()).toEqual(["grid", "grid"])
+      await act(async () => choice("Show as a list")!.click())
+      expect(looks()).toEqual(["list", "list"])
+    })
+
+    it("opens as a list when what was saved is not a view", async () => {
+      localStorage.setItem("hark.slidesView", "wheel")
+      scheduleActions.cuePassage(PASSAGE, "John 3:16–18")
+      await act(async () => root.render(<SlideStrip />))
+      expect(looks()).toEqual(["list"])
+    })
+
+    it("offers the choice in the menu too, where a narrow half has no room for the button", async () => {
+      scheduleActions.cuePassage(PASSAGE, "John 3:16–18")
+      await act(async () => root.render(<SlideStrip />))
+      const more = document.querySelector<HTMLElement>('[aria-label="Slides options"]')!
+      await act(async () => press("Enter", more))
+      const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (i) => i.textContent === "Show as a grid",
+      )!
+      await act(async () => item.click())
+      expect(looks()).toEqual(["grid"])
+    })
+
+    it("offers no choice when there are no parts to lay out", async () => {
+      await act(async () => root.render(<SlideStrip />))
+      expect(choice("Show as a grid")).toBeNull()
+    })
+
+    it("presses and steps the same in the grid", async () => {
+      localStorage.setItem("hark.slidesView", "grid")
+      const hymn = song("h1", "Holy")
+      useScheduleStore.setState({ items: [hymn] })
+      scheduleActions.takeItem(hymn.id)
+      scheduleActions.selectItem(hymn.id)
+      await act(async () => root.render(<SlideStrip />))
+      const stop = startKeymap()
+      try {
+        await act(async () => rows("preview")[1].click())
+        expect(states("preview")).toEqual(["default", "in-preview", "default"])
+        expect(onAirWords()).toContain("Holy 1")
+        await press("ArrowRight", rows("preview")[1])
+        expect(states("preview")).toEqual(["default", "default", "in-preview"])
+        // ↓ is the next part on screen, not the card below.
+        await press("ArrowDown", rows("preview")[2])
+        expect(onAirWords()).toContain("Holy 2")
+        await act(async () => rows("screen")[2].click())
+        expect(onAirWords()).toContain("Holy 3")
+        await act(async () => doubleClick(rows("preview")[0]))
+        expect(onAirWords()).toContain("Holy 1")
+      } finally {
+        stop()
+      }
+    })
+  })
+
   it("cues a part on a left click and puts it on screen on a right click", async () => {
     const hymn = song("h1", "Holy")
     useScheduleStore.setState({ items: [hymn] })
@@ -710,11 +813,18 @@ describe("slide strip", () => {
       expect(rows("preview")[4].getAttribute("aria-label")).toBe(
         "5, alpha beta gamma delta, part 1 of 2, in Preview",
       )
+      // The row shows the whole verse, with the words Preview holds picked out.
+      const words = () => rows("preview")[4].querySelector('[data-slot="slide-words"]')!
+      const held = () => words().querySelector('[data-slot="slide-page"]')?.textContent
+      expect(words().textContent).toBe(long.text)
+      expect(held()).toBe("alpha beta gamma delta")
       await act(async () => scheduleActions.previewAdvance(1))
       expect(previewWords()).toBe("epsilon zeta eta theta")
       expect(rows("preview")[4].getAttribute("aria-label")).toBe(
         "5, epsilon zeta eta theta, part 2 of 2, in Preview",
       )
+      expect(words().textContent).toBe(long.text)
+      expect(held()).toBe("epsilon zeta eta theta")
       expect(onAirWords()).toBeUndefined()
       await act(async () => scheduleActions.previewAdvance(-1))
       await act(async () => scheduleActions.commitLive())
@@ -802,6 +912,8 @@ describe("slide strip scroll", () => {
       else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
     }
     scheduleActions.clearCue()
+    forgetChapters()
+    vi.mocked(invoke).mockImplementation((() => Promise.resolve()) as typeof invoke)
   })
 
   const list = () => document.querySelector<HTMLElement>('[data-slot="slide-list"]')!
@@ -831,6 +943,174 @@ describe("slide strip scroll", () => {
     expect(list().scrollTop).toBe(90)
     await act(async () => scheduleActions.previewSlide(5))
     expect(list().scrollTop).toBe(120)
+  })
+
+  /** Lay the rows out by hand: the top and height of each, as wrapped words give them. */
+  const layOut = (boxes: [top: number, height: number][]) => {
+    const of = (el: HTMLElement) =>
+      el.tagName === "LI" ? boxes[[...el.parentElement!.children].indexOf(el)] : undefined
+    const get = (fn: (el: HTMLElement) => number) => ({
+      configurable: true,
+      get(this: HTMLElement) {
+        return fn(this)
+      },
+    })
+    Object.defineProperties(HTMLElement.prototype, {
+      offsetTop: get((el) => 40 + (of(el)?.[0] ?? 0)),
+      offsetHeight: get((el) => of(el)?.[1] ?? 90),
+    })
+  }
+
+  it("keeps a row of any height in view, with the one above it when both fit", async () => {
+    // 50, 30, 50, 70, 30, 30, 90 and 30 tall, in room for 90.
+    layOut([
+      [0, 50],
+      [50, 30],
+      [80, 50],
+      [130, 70],
+      [200, 30],
+      [230, 30],
+      [260, 90],
+      [350, 30],
+    ])
+    await act(async () => root.render(<SlideStrip />))
+    // Row 3 ends at 130. Row 2, above it, starts at 50.
+    await act(async () => scheduleActions.previewSlide(2))
+    expect(list().scrollTop).toBe(50)
+    // Row 4 and the row above it need 120, so row 4 goes to the top.
+    await act(async () => scheduleActions.previewSlide(3))
+    expect(list().scrollTop).toBe(130)
+    await act(async () => scheduleActions.previewSlide(5))
+    expect(list().scrollTop).toBe(200)
+    await act(async () => scheduleActions.previewSlide(6))
+    expect(list().scrollTop).toBe(260)
+  })
+
+  it("shows a tall verse from its number on its first page, and from the words up on the next", async () => {
+    // Verse 5 is 140 tall in room for 90. Its second page starts 70 down.
+    layOut([
+      [0, 30],
+      [30, 30],
+      [60, 30],
+      [90, 30],
+      [120, 140],
+    ])
+    const rowTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop")!.get!
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.dataset.slot !== "slide-page") return rowTop.call(this)
+        return 40 + 120 + (this.previousSibling?.textContent ? 70 : 5)
+      },
+    })
+    const theme = oneLineScriptureTheme("two-parts", 18)
+    const long = verse(5, "alpha beta gamma delta epsilon zeta eta theta")
+    vi.mocked(invoke).mockImplementation(((cmd: string) =>
+      Promise.resolve(
+        cmd === "get_chapter"
+          ? [1, 2, 3, 4].map((n) => verse(n, `Verse ${n}.`)).concat(long)
+          : undefined,
+      )) as typeof invoke)
+    useBroadcastStore.setState({ themes: [theme], scriptureThemeId: theme.id })
+    await fetchChapter(1, 43, 3)
+    scheduleActions.cueVerse(long, "John 3:5")
+    await act(async () => root.render(<SlideStrip />))
+    expect(list().scrollTop).toBe(120)
+    await act(async () => scheduleActions.previewAdvance(1))
+    expect(list().scrollTop).toBe(190)
+  })
+
+  it("keeps its place when the words wrap anew, even with no part outlined", async () => {
+    const was = globalThis.ResizeObserver
+    const told: (() => void)[] = []
+    globalThis.ResizeObserver = class {
+      private cb: () => void
+      constructor(cb: () => void) {
+        this.cb = cb
+      }
+      observe(el: Element) {
+        if (el === list()) told.push(this.cb)
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    let width = 100
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => width,
+    })
+    try {
+      // Narrow, every row is 60 tall. Row 6 starts at 300.
+      layOut(Array.from({ length: 8 }, (_, i) => [i * 60, 60]))
+      await act(async () => root.render(<SlideStrip />))
+      await act(async () => scheduleActions.previewSlide(5))
+      expect(list().scrollTop).toBe(300)
+      // The outline goes, then the piece widens and the rows are 30 tall again.
+      await act(async () => useScheduleStore.setState({ cuedIndex: 99 }))
+      expect(list().querySelector("[data-cursor]")).toBeNull()
+      layOut(Array.from({ length: 8 }, (_, i) => [i * 30, 30]))
+      width = 300
+      act(() => told.forEach((fn) => fn()))
+      expect(list().scrollTop).toBe(120)
+    } finally {
+      globalThis.ResizeObserver = was
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth
+    }
+  })
+
+  it("goes by the row of cards above in a grid, not the card before", async () => {
+    // Two cards to a row.
+    layOut([
+      [0, 40],
+      [0, 40],
+      [40, 40],
+      [40, 40],
+      [80, 40],
+      [80, 40],
+      [120, 40],
+      [120, 40],
+    ])
+    await act(async () => root.render(<SlideStrip />))
+    await act(async () => scheduleActions.previewSlide(5))
+    expect(list().scrollTop).toBe(40)
+    await act(async () => scheduleActions.previewSlide(4))
+    expect(list().scrollTop).toBe(40)
+    await act(async () => scheduleActions.previewSlide(3))
+    expect(list().scrollTop).toBe(0)
+  })
+
+  it("holds the rows still while the pointer is on its way to one, but not for a key", async () => {
+    await act(async () => root.render(<SlideStrip />))
+    const stop = startKeymap()
+    vi.useFakeTimers()
+    try {
+      const aim = (x: number) =>
+        list()
+          .querySelector("button")!
+          .dispatchEvent(new MouseEvent("pointermove", { bubbles: true, screenX: x }))
+      act(() => void aim(1))
+      // Something else steps Preview, such as a phone.
+      act(() => void scheduleActions.previewSlide(5))
+      act(() => vi.advanceTimersByTime(1900))
+      expect(list().scrollTop).toBe(0)
+      act(() => vi.advanceTimersByTime(200))
+      expect(list().scrollTop).toBe(120)
+
+      act(() => void aim(2))
+      for (let i = 0; i < 2; i++) {
+        act(() => {
+          document.body.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "ArrowRight", code: "ArrowRight", bubbles: true }),
+          )
+        })
+      }
+      // Row 8 starts at 210. One row above it is 180.
+      expect(rows("preview")[7]!.dataset.part).toBe("in-preview")
+      expect(list().scrollTop).toBe(180)
+    } finally {
+      vi.useRealTimers()
+      stop()
+    }
   })
 
   it.each(["preview", "screen"] as const)(
@@ -1745,6 +2025,17 @@ describe("slide strip media", () => {
       Object.defineProperty(Element.prototype, "clientWidth", sizes.clientWidth)
       Object.defineProperty(Element.prototype, "clientHeight", sizes.clientHeight)
     }
+  })
+
+  it("gives a deck row its slide's whole title", async () => {
+    const title = "Welcome to church this morning, wherever you came from"
+    const deck = blankPresentation()
+    const words = SAMPLE_PRESENTATION.slides[0]!.elements.find((el) => el.type === "text")!
+    deck.slides[0]!.elements = [{ ...words, name: undefined, text: title } as TextElement]
+    useScheduleStore.getState().addPresentation(deck)
+    scheduleActions.selectItem(useScheduleStore.getState().items[0].id)
+    await act(async () => root.render(<SlideStrip />))
+    expect(rows("preview")[0].getAttribute("aria-label")).toBe(`1, ${title}, in Preview`)
   })
 
   it("names a deck row by its number and title", async () => {
