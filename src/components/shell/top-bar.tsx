@@ -19,7 +19,7 @@ import { BroadcastSettings } from "@/components/broadcast/broadcast-settings"
 import { ScreensMenu } from "@/components/broadcast/screens-menu"
 import { CountdownDialog } from "@/components/controls/countdown-dialog"
 import { DeskButton } from "@/components/desks/desk-menu"
-import { SermonNotes, ThemeDesigner } from "@/components/lazy"
+import { PreacherScriptures, SermonNotes, ThemeDesigner } from "@/components/lazy"
 import { Overlay } from "@/components/overlay"
 import { SettingsDialog } from "@/components/settings/settings-dialog"
 import { Button } from "@/components/ui/button"
@@ -185,6 +185,7 @@ export function TopBar() {
       </Overlay>
       <ThemeDesigner onCloseAutoFocus={backToMore} />
       <SermonNotes onCloseAutoFocus={backToMore} />
+      <PreacherScriptures />
     </header>
   )
 }

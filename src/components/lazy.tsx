@@ -5,13 +5,14 @@ import { saveBeforeLeaving } from "@/components/studio/save-on-close"
 import { Loader } from "@/components/ui/loader"
 import { useBroadcastStore } from "@/stores/broadcast-store"
 import { usePresentationStore } from "@/stores/presentation-store"
+import { useScriptureListStore } from "@/stores/scripture-list-store"
 import { useSermonNotesStore } from "@/stores/sermon-notes-store"
 
 /**
  * Mount a heavy component the first time `open` turns true, then keep it
  * mounted so closing still animates and reopening is instant. Until then the
- * browser never downloads or parses its code: the Studio, the theme designer
- * and the sermon notes.
+ * browser never downloads or parses its code: the Studio, the theme designer,
+ * the sermon notes and the preacher's scriptures.
  */
 function onFirstOpen<P extends { onCloseAutoFocus?: (e: Event) => void } = object>(
   overlay: Omit<ComponentProps<typeof Overlay>, "children">,
@@ -69,5 +70,15 @@ export const SermonNotes = onFirstOpen(
     close: () => useSermonNotesStore.setState({ open: false }),
   },
   () => import("@/components/sermon/notes-dialog").then((m) => m.NotesDialog),
+  null,
+)
+
+export const PreacherScriptures = onFirstOpen(
+  {
+    name: "Scriptures from the preacher",
+    useOpen: () => useScriptureListStore((s) => s.open),
+    close: () => useScriptureListStore.setState({ open: false }),
+  },
+  () => import("@/components/sermon/scriptures-dialog").then((m) => m.ScripturesDialog),
   null,
 )

@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use hark_notes::{
-    base_url, AccountReply, CloudClient, CloudError, NotesReply, NotesRequest, Status,
-    SummaryReply, SummaryRequest, TokenStore,
+    base_url, AccountReply, CloudClient, CloudError, NotesReply, NotesRequest,
+    PlanLinkReply, PlanLinkRequest, ScripturePlan, Status, SummaryReply, SummaryRequest,
+    TokenStore,
 };
 use serde::Serialize;
 use tauri::{Runtime, State};
@@ -182,6 +183,25 @@ pub async fn cloud_remove_notes(
     sermon_id: Uuid,
 ) -> Result<(), CloudError> {
     state.client.remove_notes(sermon_id).await
+}
+
+/// The link a preacher sends scriptures from, ahead of a service.
+#[tauri::command]
+pub async fn cloud_plan_link(
+    state: State<'_, CloudState>,
+    request: PlanLinkRequest,
+) -> Result<PlanLinkReply, CloudError> {
+    state.client.plan_link(&request).await
+}
+
+#[tauri::command]
+pub async fn cloud_plans(state: State<'_, CloudState>) -> Result<Vec<ScripturePlan>, CloudError> {
+    state.client.plans().await
+}
+
+#[tauri::command]
+pub async fn cloud_remove_plan(state: State<'_, CloudState>, id: Uuid) -> Result<(), CloudError> {
+    state.client.remove_plan(id).await
 }
 
 /// A QR code as squares, for a slide to draw as one shape.
