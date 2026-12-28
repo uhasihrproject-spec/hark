@@ -167,6 +167,14 @@ function onAirAlready(verses: Place[], chapterOnly: boolean): boolean {
   return !!slide?.segments.some((s) => s.verseNumber === verses[0]?.verse)
 }
 
+/** The verse on screen alone is this one, in any translation. */
+function verseOnAir(verse: Verse): boolean {
+  const live = onAir()
+  if (live?.kind !== "scripture") return false
+  const [first] = live.verses
+  return !!first && onAirAlready([{ ...verse, translation_id: first.translation_id }], false)
+}
+
 /** What On screen held when a passage was last named, until something else goes on screen. */
 let namedOver: string | undefined
 
@@ -619,10 +627,13 @@ function listReading(advance: ReadingAdvance, verse_ref: string): void {
  * cooldown goes live when it ends, unless something newer was heard, anything
  * was cued into Preview or Live was touched by hand in the meantime, or
  * listening stopped. The text is from the chapter reading mode loaded, so it
- * keeps that chapter's translation even after the picker moves on.
+ * is labelled with that chapter's translation, whatever the picker says. A
+ * verse out already that comes again in another Bible goes live only in place
+ * of itself: what the operator put up since stays.
  */
 export function handleReadingAdvance(advance: ReadingAdvance): void {
   if (advance.book_number <= 0 || transcription.testOnly() || practicing()) return
+  const waiting = cancelHeld !== undefined
   cancelHeld?.()
   const seq = ++heard
   const verse: Verse = {
@@ -641,7 +652,8 @@ export function handleReadingAdvance(advance: ReadingAdvance): void {
   if (followLivePassage(verse, mayTake())) return
   const title = `${advance.book_name} ${advance.chapter}:${advance.verse}`
   listReading(advance, title)
-  if (!mayTake() || songSinceNamed()) {
+  const replaces = !advance.reworded || waiting || verseOnAir(verse)
+  if (!mayTake() || songSinceNamed() || !replaces) {
     offerHeard(
       {
         verses: [verse],

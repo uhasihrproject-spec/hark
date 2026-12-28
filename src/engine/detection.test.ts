@@ -1502,6 +1502,74 @@ describe("reading mode", () => {
     expect(useBibleStore.getState().selectedVerse?.verse).toBe(17)
     expect(island.get().heard).toEqual([])
   })
+
+  describe("a verse that comes again in the Bible it is read from", () => {
+    const again = (n: number) =>
+      handleReadingAdvance({
+        ...advance(n, 2),
+        reference: `John 3:${n}`,
+        confidence: 1,
+        reworded: true,
+      })
+    const first = (n: number) =>
+      handleReadingAdvance({ ...advance(n), reference: `John 3:${n}`, confidence: 1 })
+    const onScreen = () => useBroadcastStore.getState().program?.reference
+    beforeEach(() =>
+      useBibleStore.setState({
+        translations: ["KJV", "WEB"].map((abbreviation, i) => ({
+          id: i + 1,
+          abbreviation,
+          title: abbreviation,
+          language: "en",
+          is_copyrighted: false,
+          is_downloaded: true,
+          built_in: true,
+        })),
+      }),
+    )
+
+    it("takes the card's place, and Heard today's row", () => {
+      first(17)
+      again(17)
+      expect(island.get().heard.map((card) => [card.title, card.tag])).toEqual([
+        ["John 3:17", "WEB"],
+      ])
+      expect(listed()).toEqual(["John 3:17"])
+      expect(onScreen()).toBeUndefined()
+    })
+
+    it("goes on screen by itself in place of the same verse", () => {
+      useSettingsStore.setState({ autoTake: true })
+      first(17)
+      expect(onScreen()).toBe("John 3:17 (KJV)")
+      now += COOLDOWN_MS
+      again(17)
+      expect(onScreen()).toBe("John 3:17 (WEB)")
+    })
+
+    it("goes on screen when the verse was still waiting its turn", () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+      useSettingsStore.setState({ autoTake: true })
+      first(16)
+      first(17)
+      again(17)
+      expect(onScreen()).toBe("John 3:16 (KJV)")
+      now += COOLDOWN_MS
+      vi.advanceTimersByTime(COOLDOWN_MS)
+      expect(onScreen()).toBe("John 3:17 (WEB)")
+    })
+
+    it("only offers it once the operator has put something else up", () => {
+      useSettingsStore.setState({ autoTake: true })
+      first(17)
+      bibleActions.showVerse(verse(40))
+      now += COOLDOWN_MS
+      again(17)
+      expect(onScreen()).toMatch(/^John 3:40\b/)
+      expect(heardTitles()).toEqual(["John 3:17"])
+    })
+  })
+
   it("leaves the next verse to the operator during setup's Try it, even in hands-off mode", async () => {
     useSettingsStore.setState({ autoTake: true, setupDone: false })
     const take = spyShows()

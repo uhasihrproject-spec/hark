@@ -209,6 +209,7 @@ fn commands_for_the_windows<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R
         commands::packs::remove_bible,
         commands::packs::add_hymnal,
         commands::bible::get_active_translation,
+        commands::bible::set_match_bible,
         commands::songs::list_hymnals,
         commands::songs::list_songs,
         commands::songs::get_song,

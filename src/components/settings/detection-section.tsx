@@ -15,6 +15,8 @@ const LOWEST = 80
 export function DetectionSection() {
   const add = useSettingsStore((s) => s.addHeardToSchedule)
   const setAdd = useSettingsStore((s) => s.setAddHeardToSchedule)
+  const match = useSettingsStore((s) => s.matchBible)
+  const setMatch = useSettingsStore((s) => s.setMatchBible)
   const auto = useSettingsStore((s) => s.autoTake)
   const setAuto = useSettingsStore((s) => s.setAutoTake)
 
@@ -31,6 +33,15 @@ export function DetectionSection() {
           detail="Verses and hymns Hark is sure of join the schedule as it hears them."
         >
           <Switch id="add-heard" checked={add} onCheckedChange={setAdd} />
+        </SwitchRow>
+      </Card>
+      <Card>
+        <SwitchRow
+          id="match-bible"
+          title="Change to the Bible being read"
+          detail="When Hark can tell from the words which of your Bibles is being read, it changes to that one. If you change it back, Hark leaves it alone until you next start listening."
+        >
+          <Switch id="match-bible" checked={match} onCheckedChange={setMatch} />
         </SwitchRow>
       </Card>
       <Card>

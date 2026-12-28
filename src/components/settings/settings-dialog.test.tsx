@@ -432,6 +432,15 @@ describe("SettingsDialog", () => {
     )
   })
 
+  it("turns off changing to the Bible being read", () => {
+    open("detection")
+    const match = document.getElementById("match-bible")!
+    expect(match.getAttribute("aria-checked")).toBe("true")
+    act(() => match.click())
+    expect(match.getAttribute("aria-checked")).toBe("false")
+    expect(invoke).toHaveBeenCalledWith("set_match_bible", { on: false })
+  })
+
   it("names hymns in the automatic switch and warns with it, since a heard hymn goes live too", () => {
     open("detection")
     const auto = document.getElementById("auto-take")!

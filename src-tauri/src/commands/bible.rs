@@ -183,6 +183,14 @@ pub(crate) fn switch_translation(
     .finish(state)
 }
 
+/// Whether Hark changes to the Bible it hears being read. A running transcription follows it.
+#[expect(clippy::unnecessary_wraps, reason = "Tauri command IPC contract returns Result")]
+#[tauri::command]
+pub fn set_match_bible(state: State<'_, Mutex<AppState>>, on: bool) -> Result<(), String> {
+    lock_or_recover(&state).match_bible = on;
+    Ok(())
+}
+
 #[derive(Serialize)]
 pub struct VerseSearchRow {
     pub book_number: i32,

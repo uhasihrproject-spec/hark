@@ -1355,6 +1355,20 @@ describe("backend events", () => {
     expect(mockInfo).toHaveBeenCalledTimes(1)
   })
 
+  it("says why when Hark changes to the Bible it hears being read", async () => {
+    const { startEvents } = await load()
+    const { useBibleStore } = await import("@/stores/bible-store")
+    useBibleStore.getState().followTranslation({ translation_id: 1, revision: 1 })
+    startEvents()
+
+    emit("translation_command", { abbreviation: "WEB", translation_id: 2, revision: 2, read: true })
+    expect(useBibleStore.getState().activeTranslationId).toBe(2)
+    expect(mockInfo).toHaveBeenCalledExactlyOnceWith("The reading is from the WEB", {
+      id: "voice-bible",
+      detail: "Hark changed the Bible to match. Settings > Verse detection can turn this off.",
+    })
+  })
+
   it("says when a Bible asked for by voice isn't on this computer, but never in a test or practice", async () => {
     mockInvoke.mockResolvedValue(undefined)
     const { transcription, startEvents } = await load()
