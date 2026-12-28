@@ -48,7 +48,7 @@ impl CommandSink for NoSink {
 fn serve() -> impl Fn() -> DuplexStream {
     let (connect, arriving) = mpsc::unbounded_channel();
     let phones = Phones { arriving, open: Arc::default() }.tap_io(|_| {});
-    let hub = Hub::new(KEY.into(), Arc::new(NoSink), new_shared_status(), Arc::new(|_| {}), None);
+    let hub = Hub::new(KEY.into(), Arc::new(NoSink), new_shared_status(), Arc::new(|_| {}), None, None);
     let app = router(hub).into_make_service_with_connect_info::<SocketAddr>();
     tokio::spawn(async move { axum::serve(phones, app).await });
     move || {

@@ -114,6 +114,9 @@ enum Out<'a> {
     /// The main screen has no picture to send. A picture itself goes as a
     /// binary message, see `picture_frame`.
     Picture { seq: u64, state: &'a str },
+    /// Whether Hark is listening to the phone that is the microphone. The relay passes the
+    /// phone's sound on only while it is.
+    Mic { on: bool },
 }
 
 /// Relay to Hark. A message of a type this Hark doesn't know is `Unknown`.
@@ -148,6 +151,13 @@ enum In {
         key_hash: Option<String>,
     },
     Clients { preacher: u32, operator: u32 },
+    /// A phone is there to be the microphone, or has gone. Its sound follows as binary
+    /// messages, each one packet as the phone made it.
+    Mic {
+        ready: bool,
+        #[serde(default)]
+        key_hash: Option<String>,
+    },
     Pong,
     #[serde(other)]
     Unknown,
@@ -512,8 +522,10 @@ async fn session(
         relay_code: ByRole::default(),
         seen: ByRole::default(),
         found,
+        mic_wanted: hub.watch_mic_wanted(),
     };
     let Err(end) = link.run(read, finished, halt, asks, timing).await;
+    hub.set_mic_ready(false);
     // Best effort. After a stop on purpose the relay is told to forget this
     // run, so phones that still hold its link are sent to pair again.
     let leave = async {
@@ -560,6 +572,8 @@ struct Link<'a, W> {
     seen: ByRole<Option<CodeInfo>>,
     /// Where a finished search goes, to be sent from the loop that owns `write`.
     found: mpsc::UnboundedSender<(u64, Reply)>,
+    /// Whether Hark is listening to the phone that is the microphone.
+    mic_wanted: watch::Receiver<bool>,
 }
 
 impl<W> Link<'_, W>
@@ -596,6 +610,7 @@ where
                                 self.answer(message).await?;
                             }
                         }
+                        Some(Ok(Message::Binary(bytes))) => self.hub.mic_packet(&bytes),
                         Some(Ok(Message::Close(Some(why)))) if ID_IS_OVER.contains(&u16::from(why.code)) => {
                             return Err(End::IdOver);
                         }
@@ -613,6 +628,7 @@ where
                     self.pictures.borrow_and_update();
                     self.send_picture().await?;
                 }
+                Ok(()) = self.mic_wanted.changed(), if self.ready => self.send_mic().await?,
                 Ok(()) = self.codes.changed(), if self.ready => self.send_changed_codes().await?,
                 Some((role, reply)) = asks.recv() => {
                     if self.ready && !reply.is_closed() {
@@ -698,6 +714,15 @@ where
                 }
                 Ok(())
             }
+            In::Mic { ready, key_hash } => {
+                // The relay checked the key too, but Hark may have changed it since.
+                let ready = ready && key_hash.is_some_and(|hash| self.hub.key_role_of_hash(&hash).is_some());
+                self.hub.set_mic_ready(ready);
+                if ready {
+                    self.send_mic().await?;
+                }
+                Ok(())
+            }
             In::Pong | In::Unknown => Ok(()),
         }
     }
@@ -737,6 +762,11 @@ where
     async fn send_status(&mut self) -> Result<(), End> {
         let text = status_message(&self.status.borrow_and_update());
         self.send_text(text).await
+    }
+
+    async fn send_mic(&mut self) -> Result<(), End> {
+        let on = *self.mic_wanted.borrow_and_update();
+        self.send(&Out::Mic { on }).await
     }
 
     async fn send_keys(&mut self, now: ByRole<String>) -> Result<(), End> {

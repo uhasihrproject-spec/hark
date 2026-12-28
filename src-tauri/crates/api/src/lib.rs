@@ -8,6 +8,7 @@ mod door;
 pub mod error;
 pub mod http;
 pub mod hub;
+pub mod mic;
 pub mod osc;
 pub mod pairing;
 pub mod relay;
@@ -22,6 +23,7 @@ pub use hub::{
     new_key, ClientCounts, Hub, Notice, Notify, PictureInfo, PictureState, PictureUpdate, RelayState, Reply, Via,
     MAX_PICTURE_BYTES,
 };
+pub use mic::{Microphone, PhoneMicrophone};
 pub use pairing::CodeInfo;
 pub use search::{Found, Hit, HitKind, SearchError, SearchKind, SearchProvider, Searcher, QUERY_MAX};
 pub use relay::{relay_base, relay_link, start_relay, RelayHandle};

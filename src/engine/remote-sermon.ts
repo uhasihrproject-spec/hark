@@ -1,3 +1,4 @@
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { sermonHearing } from "@/lib/sermon-hearing"
 import { BUSY_SHOWS_AFTER_MS, summaryChip, type ChipKind } from "@/lib/summary-chip"
 import { useAudioStore } from "@/stores/audio-store"
@@ -34,6 +35,8 @@ export interface SermonFacts {
   connected: boolean
   sourceLost: boolean
   micProblem: boolean
+  /** The mic is a phone, so the fix is on that phone. */
+  phoneMic: boolean
   didntStart: boolean
   summariesOn: boolean
   autoSave: boolean
@@ -101,9 +104,13 @@ function bannerOf(f: SermonFacts): Banner | undefined {
     return {
       title: "Hark can't hear the sermon",
       detail:
-        f.summariesOn && !cantWrite(f)
-          ? "Mic disconnected on the computer. The timer keeps running and the summary waits for the mic. Fix the mic on the computer."
-          : "Mic disconnected on the computer. The timer keeps running. Fix the mic on the computer.",
+        (f.phoneMic
+          ? "The phone Hark listens to is disconnected."
+          : "Mic disconnected on the computer.") +
+        (f.summariesOn && !cantWrite(f)
+          ? " The timer keeps running and the summary waits for the mic."
+          : " The timer keeps running.") +
+        (f.phoneMic ? " Open Hark's page on that phone again." : " Fix the mic on the computer."),
       tone: "problem",
     }
   }
@@ -160,6 +167,7 @@ export function currentSermon(): RemoteSermon {
     connected: transcript.connectionStatus === "connected",
     sourceLost: useAudioStore.getState().sourceLost,
     micProblem: island.get().problem !== null,
+    phoneMic: useSettingsStore.getState().audioDeviceId === PHONE_MIC,
     didntStart: sermonDidntStart(),
     summariesOn: settings.summariesEnabled,
     autoSave: settings.autoSaveSummaries && settings.summaryFolder !== "",

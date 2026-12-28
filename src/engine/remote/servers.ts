@@ -89,6 +89,7 @@ function phoneGone(): void {
     codes: NO_CODES,
     codeHold: NO_HOLD,
     relay: RELAY_OFF,
+    micReady: false,
   })
 }
 

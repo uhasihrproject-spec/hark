@@ -54,6 +54,7 @@ const SETTINGS_INPUTS = [
   "confidenceThreshold",
   "preacherCanShowHeard",
   "preacherCanBlank",
+  "audioDeviceId",
   // Passages and hymns split by these, so they can change the next slide.
   "keepWordsLarge",
   "wordSize",

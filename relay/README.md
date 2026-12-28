@@ -10,6 +10,12 @@ Hark has two keys, one for Preacher phones and one for Operator phones, and two 
 
 Deploy the relay before the Hark that uses two roles. A new Hark refuses a code from a relay that does not say which role it is for, so an old relay can never hand out a Preacher code by mistake.
 
+## The phone's microphone
+
+A Preacher phone can lend Hark its microphone over `GET /api/v1/mic`, a WebSocket of its own. The relay passes the sound on only while Hark says it is listening, and keeps none of it. One phone at a time: a second one closes the first with code 4004. The other codes are 4001 (wrong key), 4005 (Hark ended it), 4006 (nothing heard for a while) and 4010 (Hark is offline).
+
+Deploy the relay before the Hark that uses it. An older relay has no such address, so the phone page keeps trying to connect.
+
 ## Running it locally
 
 ```sh

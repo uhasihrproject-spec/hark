@@ -17,7 +17,7 @@ fn hub() -> (Arc<Hub>, Arc<Log>, Arc<Mutex<Vec<Notice>>>) {
     let notices = Arc::new(Mutex::new(Vec::new()));
     let seen = notices.clone();
     let notify: Notify = Arc::new(move |n| seen.lock().unwrap().push(n));
-    (Hub::new("k".repeat(64), sink.clone(), new_shared_status(), notify, None), sink, notices)
+    (Hub::new("k".repeat(64), sink.clone(), new_shared_status(), notify, None, None), sink, notices)
 }
 
 fn allow(hub: &Hub, policy: Policy) {
@@ -459,6 +459,7 @@ async fn only_a_few_lookups_run_at_once_and_the_rest_are_told_to_wait() {
         new_shared_status(),
         Arc::new(|_| {}),
         Some(Searcher(provider)),
+        None,
     );
     let mut held = Vec::new();
     for n in 0..SEARCHES_AT_ONCE {

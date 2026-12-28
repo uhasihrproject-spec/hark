@@ -14,6 +14,7 @@ import { island } from "@/engine/island"
 import { startMicWatch, useMicCheck, useMicTest } from "@/engine/mic"
 import { transcription } from "@/engine/transcription"
 import { openSettings, SETTINGS_SECTIONS, useSettingsDialogStore } from "@/lib/settings-dialog"
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { useServiceKeys } from "@/lib/service-keys"
 import { useAudioStore } from "@/stores/audio-store"
 import { applyNdiOutput } from "@/lib/ndi-lifecycle"
@@ -56,10 +57,14 @@ beforeEach(() => {
   useServiceKeys.setState({
     deepgram: { status: "idle", draft: "", request: 0 },
   })
-  useSettingsStore.setState({ deepgramApiKey: "dg-saved-key-1234" })
+  useSettingsStore.setState({
+    deepgramApiKey: "dg-saved-key-1234",
+    audioDeviceId: null,
+    micBeforePhone: null,
+  })
   useAudioStore.setState({ sourceLost: false, devices: [], level: { rms: 0, peak: 0 } })
   useTranscriptStore.setState({ isTranscribing: false, connectionStatus: "disconnected" })
-  useRemoteStore.setState({ servers: SERVERS_OFF })
+  useRemoteStore.setState({ servers: SERVERS_OFF, micReady: false })
   useBibleStore.setState({
     activeTranslationId: 1,
     translations: [
@@ -193,6 +198,32 @@ describe("SettingsDialog", () => {
     expect(dialog().querySelector("[role=alert]")?.textContent).toContain("Mic disconnected")
     expect(dialog().textContent).toContain("Picks USB Mic, this computer's default.")
     expect(button("Test mic").disabled).toBe(true)
+  })
+
+  it("offers the preacher's phone once it is ready, and says how to connect one until then", async () => {
+    useAudioStore.setState({ devices: [{ id: "usb", name: "USB Mic", is_default: true }] as never })
+    open("audio")
+    await act(async () => {})
+    expect(dialog().textContent).toContain("then press Use this phone as the microphone on it.")
+    const link = [...region().querySelectorAll("button")].find(
+      (b) => b.textContent === "Remote control",
+    )
+    act(() => link!.click())
+    expect(nameOf(region())).toBe("Remote control")
+
+    act(() => {
+      openSettings("audio")
+      useRemoteStore.setState({ micReady: true })
+    })
+    expect(region().textContent).toContain("A phone is ready. Choose Preacher's phone")
+    act(() => useSettingsStore.getState().setAudioDeviceId(PHONE_MIC))
+    expect(region().textContent).toContain("The phone sends sound only while Hark listens.")
+
+    act(() => useRemoteStore.setState({ micReady: false }))
+    expect(region().textContent).toContain("Hark can't reach the phone.")
+    act(() => useAudioStore.setState({ sourceLost: true }))
+    expect(region().querySelector("[role=alert]")?.textContent).toContain("Phone disconnected")
+    expect(region().textContent).toContain("Open Hark's page on the phone again and keep it open")
   })
 
   it("says whether the mic hears anything in a status region that holds every line", async () => {

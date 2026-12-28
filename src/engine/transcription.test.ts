@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { PHONE_MIC } from "@/lib/phone-mic"
 
 const mockInvoke = vi.fn()
 const mockError = vi.fn()
@@ -655,6 +656,23 @@ describe("transcription.ready", () => {
     expect(await settled(transcription.ready())).toBeNull()
     emit("audio_source_lost", null)
     expect(island.get().problem?.title).toBe("Hark can't hear the sermon")
+  })
+
+  it("says a lost phone is a phone, and one press goes back to the computer's mic", async () => {
+    const { transcription, settings, island } = await listening()
+    settings.setState({ audioDeviceId: "usb-mic" })
+    settings.getState().setAudioDeviceId(PHONE_MIC)
+    emit("stt_connected", null)
+    emit("audio_level", loud)
+    expect(await settled(transcription.ready())).toBeNull()
+
+    emit("audio_source_lost", null)
+    const problem = island.get().problem
+    expect(problem?.title).toBe("Hark can't hear the preacher's phone")
+    expect(problem?.detail).toContain("Open the Hark page on the phone again")
+    expect(problem?.action?.label).toBe("Use computer's mic")
+    problem?.action?.run()
+    expect(settings.getState().audioDeviceId).toBe("usb-mic")
   })
 
   it("drops a saved early speech error once the provider connects or falls back to late words", async () => {
