@@ -3,7 +3,7 @@ import { ScanIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { usePresentationStore } from "@/stores/presentation-store"
 import { SummaryBar } from "../pres-theme/summary-bar"
-import { Tip } from "../shell"
+import { HeardBar, Tip } from "../shell"
 import { refocusIfLost } from "./actions"
 import { SlidesCanvas } from "./canvas"
 import { useThemeMode } from "./hooks"
@@ -51,8 +51,21 @@ function TemplateBar() {
   )
 }
 
+/** What was heard, over the hints. Its own component, so typing doesn't redraw the stage. */
+function StageHeard({ onLeave }: { onLeave: () => void }) {
+  const typing = useStudioUi((s) => !!s.editingTextId)
+  return (
+    <HeardBar
+      onLeave={onLeave}
+      refocus={refocusIfLost}
+      typing={typing}
+      className="right-16 bottom-0 left-2"
+    />
+  )
+}
+
 /** The slide, its toolbar and hints. The theme Studio has no page strip: its slide is the master. */
-export function Stage() {
+export function Stage({ onLeave }: { onLeave: () => void }) {
   const themeMode = useThemeMode()
   const edgeGuide = useStudioUi((s) => s.edgeGuide)
   const masterMode = usePresentationStore((s) => s.masterMode)
@@ -81,10 +94,11 @@ export function Stage() {
         {previewing ? <TemplateBar /> : <ContextToolbar />}
       </div>
       <SlidesCanvas />
-      <div className="flex h-9 shrink-0 items-center px-6">
+      <div className="relative flex h-9 shrink-0 items-center px-6">
         <div className="min-w-0 flex-1 overflow-hidden">
           <StageHints />
         </div>
+        <StageHeard onLeave={onLeave} />
         <Tip label="Screen edge guide · Snap to the 5% margin">
           <Button
             variant="ghost"

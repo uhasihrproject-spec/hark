@@ -4,8 +4,9 @@ import { useStudioUi, studioUi } from "../studio-ui"
 import type { ReactNode } from "react"
 import type { SlideElement } from "@/types/presentation"
 import type { MenuSpec } from "../../shell"
-import { alignItems } from "../menus"
-import { act } from "../actions"
+import { alignItems, everySlideMenu } from "../menus"
+import { act, styleFits } from "../actions"
+import { Button } from "@/components/ui/button"
 import { KEY } from "../../keys"
 import { FloatingBar, BarDivider, StudioMenu, ToolButton } from "../../shell"
 import {
@@ -16,6 +17,8 @@ import {
   LockIcon,
   PaintBucketIcon,
   ImageIcon,
+  LayersIcon,
+  PaintbrushIcon,
   TypeIcon,
   BlendIcon,
 } from "lucide-react"
@@ -31,10 +34,12 @@ export function ContextToolbar() {
   const sel = useSelected()
   const crop = useStudioUi((s) => s.crop)
   const editing = useStudioUi((s) => s.editingTextId)
+  const painting = useStudioUi((s) => s.painting)
 
   const first = sel[0]
   let bar: ReactNode
   if (crop) bar = <CropBar />
+  else if (painting) bar = <PaintBar />
   else if (!first) bar = <SlideBar />
   else if (sel.length > 1) bar = <MultiBar sel={sel} />
   else if (first.locked) bar = <LockedBar />
@@ -55,6 +60,24 @@ export function ContextToolbar() {
     >
       {bar}
     </div>
+  )
+}
+
+// Copying a style
+
+/** Stays up while the painter is on, whatever is picked, so there is always a way to stop. */
+function PaintBar() {
+  const kind = useStudioUi((s) => s.copiedStyle?.type ?? "text")
+  return (
+    <FloatingBar label="Copy style">
+      <span className="flex items-center gap-2 px-3 text-[14px] text-text-2">
+        <PaintbrushIcon className="size-4" aria-hidden />
+        Style copied. Click other {styleFits(kind)} to match it
+      </span>
+      <Button variant="secondary" size="sm" onClick={act.stopPainting}>
+        Stop
+      </Button>
+    </FloatingBar>
   )
 }
 
@@ -190,6 +213,18 @@ function SlideBar() {
       >
         <Words>More backgrounds</Words>
       </ToolButton>
+      {!masterMode && !themeMode && (
+        <StudioMenu
+          spec={everySlideMenu}
+          title="Give every slide this one's"
+          onOpenChange={(menuOpen) => studioUi.set({ menuOpen })}
+          trigger={
+            <ToolButton label="Use on every slide" icon={LayersIcon} className={ICON_WHEN_NARROW}>
+              <Words>Use on every slide</Words>
+            </ToolButton>
+          }
+        />
+      )}
       {!themeMode && (
         <>
           <BarDivider />

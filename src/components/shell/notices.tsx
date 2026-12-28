@@ -81,7 +81,7 @@ export function DialogNotices({ className }: { className?: string }) {
 }
 
 /** Open dialogs, in the order they sit on the body. The last one is on top. */
-const OPEN_DIALOGS = 'body > [role$="dialog"][data-state="open"]'
+export const OPEN_DIALOGS = 'body > [role$="dialog"][data-state="open"]'
 
 /**
  * Hide the slot while another dialog is open over this one. It writes the

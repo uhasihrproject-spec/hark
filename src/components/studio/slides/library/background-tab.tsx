@@ -11,6 +11,7 @@ import { Swatch } from "../../colour-picker"
 import { DEFAULT_SWATCHES } from "../../colour"
 import { gradientFrom, sameGradient } from "../../gradient"
 import { useActiveSlide, useThemeMode } from "../hooks"
+import { act } from "../actions"
 import { studioUi } from "../studio-ui"
 import { ps } from "../toolbars/panels-behind"
 import { readPhoto } from "./read-photo"
@@ -211,7 +212,7 @@ export function BackgroundTab() {
         <Button
           variant="secondary"
           className="mt-5 w-full"
-          onClick={() => ps().setBackgroundOnAll(bg)}
+          onClick={() => act.useBackgroundEverywhere(false)}
         >
           Use this background on every slide
         </Button>

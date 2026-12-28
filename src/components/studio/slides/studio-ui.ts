@@ -74,6 +74,8 @@ interface StudioUi {
   clipboard: SlideElement[] | null
   pasteCount: number
   copiedStyle: CopiedStyle | null
+  /** The style painter is on: a click on an item gives it `copiedStyle`. */
+  painting: boolean
   /** Pressed state of B, I and U while typing inside a text box. */
   inline: {
     bold: boolean
@@ -107,6 +109,7 @@ const initial: StudioUi = {
   clipboard: null,
   pasteCount: 0,
   copiedStyle: null,
+  painting: false,
   inline: null,
 }
 

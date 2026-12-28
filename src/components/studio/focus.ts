@@ -28,3 +28,15 @@ export function giveKeysBack(to: Element | null): void {
   const dialog = [...document.querySelectorAll<HTMLElement>(open)].at(-1)
   dialog?.focus({ preventScroll: true })
 }
+
+/** Whether keys pressed here type into a box. */
+export function isTextField(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null
+  return (
+    !!el &&
+    (el.tagName === "INPUT" ||
+      el.tagName === "TEXTAREA" ||
+      el.tagName === "SELECT" ||
+      el.isContentEditable)
+  )
+}

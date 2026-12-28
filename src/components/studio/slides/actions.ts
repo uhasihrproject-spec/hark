@@ -267,6 +267,35 @@ function ids(): string[] {
   return ps().selectedIds
 }
 
+/** The slide's pictures and wordless shapes, which are what a background is made of. */
+export function designItems(): SlideElement[] {
+  return currentElements().filter(
+    (e) => !e.hidden && (e.type === "image" || (e.type === "shape" && !e.text)),
+  )
+}
+
+function everySlide(items: string[], background: boolean) {
+  const before = ps().draft
+  ps().putOnEverySlide(items, background)
+  if (ps().draft === before) return
+  refocusIfLost()
+  if (items.length === 0) {
+    notify.success("Every slide has this background", { id: "every-slide" })
+    return
+  }
+  notify.success("On every slide, behind the words", {
+    id: "every-slide",
+    detail: "Press Master below the slide to change it.",
+  })
+}
+
+/** What a copied style goes on, for the painter's words. */
+export function styleFits(type: SlideElement["type"]): string {
+  if (type === "text") return "text"
+  if (type === "shape") return "shapes"
+  return type === "image" ? "pictures" : "items like it"
+}
+
 export const act = {
   copy() {
     const sel = selectedElements()
@@ -361,7 +390,40 @@ export const act = {
   pasteStyle() {
     const copied = studioUi.get().copiedStyle
     if (!copied || ids().length === 0) return
+    const open = selectedElements().filter((e) => !e.locked)
+    if (open.length === 0) {
+      notify.info("That item is locked", { id: "style", detail: "Unlock it to change its style." })
+      return
+    }
+    if (!open.some((e) => e.type === copied.type)) {
+      notify.info(`That style only fits ${styleFits(copied.type)}`, { id: "style" })
+      return
+    }
     commit((els) => pasteStyleEls(els, ids(), copied))
+  },
+  /** Pick up the selection's style, then every item clicked takes it until painting stops. */
+  startPainting() {
+    if (selectedElements().length !== 1) return
+    act.copyStyle()
+    studioUi.set({ painting: true, panel: null, editingTextId: null })
+    focusCanvas()
+  },
+  /** Give one item the picked-up style. The painter stays on for the next one. */
+  paint(id: string) {
+    ps().setSelection([id])
+    act.pasteStyle()
+  },
+  stopPainting() {
+    studioUi.set({ painting: false })
+    focusCanvas()
+  },
+  /** Move the selection behind the words of every slide. */
+  putOnEverySlide() {
+    everySlide(ids(), false)
+  },
+  /** Give every slide this one's background, and with `design` its shapes and pictures too. */
+  useBackgroundEverywhere(design: boolean) {
+    everySlide(design ? designItems().map((e) => e.id) : [], true)
   },
   /** Move the selection to the next or previous element, in stacking order. */
   cycle(back: boolean) {
@@ -456,6 +518,12 @@ export function runCanvasCommand(cmd: CanvasCommand, repeat = false): boolean {
       return true
     case "paste":
       act.paste()
+      return true
+    case "copyStyle":
+      act.copyStyle()
+      return true
+    case "pasteStyle":
+      act.pasteStyle()
       return true
     case "undo":
       undo()

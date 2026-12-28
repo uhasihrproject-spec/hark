@@ -50,6 +50,7 @@ function backOut(): boolean {
   const ui = studioUi.get()
   if (ui.templatePreview) leaveTemplate()
   else if (ui.crop) act.cancelCrop()
+  else if (ui.painting) act.stopPainting()
   else if (ui.panel) studioUi.set({ panel: null })
   else if (ui.view === "grid") studioUi.set({ view: "canvas" })
   else return false
@@ -128,6 +129,8 @@ export function SlidesStudio() {
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
           data-studio-root
+          // Playing the deck covers the heard bar, so what was heard waits.
+          data-shows-heard={playing ? undefined : ""}
           aria-describedby={undefined}
           className="fixed inset-0 z-50 flex flex-col bg-canvas text-text outline-none"
           // The canvas takes focus once it is measured. See attachPage in canvas.tsx.
@@ -174,10 +177,10 @@ export function SlidesStudio() {
                 aria-label="All slides"
                 className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-card bg-surface"
               >
-                <SlideGrid />
+                <SlideGrid onLeave={back} />
               </main>
             ) : (
-              <Stage />
+              <Stage onLeave={back} />
             )}
             {view === "canvas" && <StudioSidePanel />}
           </div>

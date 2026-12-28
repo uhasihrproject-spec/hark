@@ -6,7 +6,8 @@ import { useStudioUi, studioUi } from "../studio-ui"
 import { ToolButton, StudioMenu, BarDivider } from "../../shell"
 import type { MenuSpec } from "../../shell"
 import { elementMenu } from "../menus"
-import { EllipsisIcon } from "lucide-react"
+import { EllipsisIcon, PaintbrushIcon } from "lucide-react"
+import { act } from "../actions"
 import type { FoldPanel } from "./panels-behind"
 import { POSITION, ANIMATE } from "./panels-behind"
 
@@ -106,13 +107,21 @@ export function MoreButton({ fold = [] }: { fold?: FoldPanel[] }) {
 }
 
 /**
- * The panels at the end of a bar, Position and Animate, then More. Under
- * 1200px the panels move into More.
+ * Copy style, the panels at the end of a bar, Position and Animate, then More.
+ * Under 1200px the panels move into More. A video has no look to copy.
  */
-export function Tail({ panels = [] }: { panels?: FoldPanel[] }) {
+export function Tail({ panels = [], style = true }: { panels?: FoldPanel[]; style?: boolean }) {
   const fold = [...panels, POSITION, ANIMATE]
   return (
     <>
+      {style && (
+        <ToolButton
+          label="Copy style"
+          tip="Copy style, then click what should match"
+          icon={PaintbrushIcon}
+          onClick={act.startPainting}
+        />
+      )}
       <Folds>
         {panels.length > 0 && <BarDivider />}
         {panels.map((p) => (

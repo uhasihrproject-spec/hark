@@ -34,8 +34,8 @@ export function onCanvasKey(e: ReactKeyboardEvent, { elements, selectedIds, sing
     if (cmd.kind !== "cycle" && cmd.kind !== "escape") e.preventDefault()
     return
   }
-  // An open panel goes first; the studio backs out of it.
-  if (cmd.kind === "escape" && ui.panel) return
+  // The style painter and an open panel go first; the studio backs out of them.
+  if (cmd.kind === "escape" && (ui.painting || ui.panel)) return
   if (cmd.kind === "cycle") {
     // Tab walks through the items in stacking order, each group as one stop.
     // Past either end the selection clears and Tab moves on, so the keyboard
@@ -50,6 +50,11 @@ export function onCanvasKey(e: ReactKeyboardEvent, { elements, selectedIds, sing
     }
     e.preventDefault()
     usePresentationStore.getState().setSelection(withGroups(currentElements(), stops[next]!))
+    return
+  }
+  if (cmd.kind === "edit" && ui.painting) {
+    e.preventDefault()
+    if (!e.repeat) act.pasteStyle()
     return
   }
   if (cmd.kind === "edit") {
