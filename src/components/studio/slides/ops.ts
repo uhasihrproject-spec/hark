@@ -2,6 +2,7 @@
  * Pure element-list operations for the Slides designer. The store applies
  * them through `commitElements`, so every one is a single undo step.
  */
+import { RUN_STYLE_KEYS } from "@/lib/rich-text"
 import { GAP } from "@/stores/presentation/new-parts"
 import type { SlideElement, TextElement } from "@/types/presentation"
 import { SLIDE_H, SLIDE_W } from "@/types/presentation"
@@ -129,8 +130,10 @@ export function moveLayer(els: SlideElement[], id: string, toTopIndex: number): 
   return renumber(els, topFirst.reverse())
 }
 
+/** Master items kept behind every slide sit below 1, and the numbers start from there. */
 function renumber(els: SlideElement[], bottomFirst: SlideElement[]): SlideElement[] {
-  const z = new Map(bottomFirst.map((e, i) => [e.id, i + 1]))
+  const start = Math.min(1, ...els.map((e) => e.zIndex))
+  const z = new Map(bottomFirst.map((e, i) => [e.id, i + start]))
   return els.map((e) => (e.zIndex === z.get(e.id) ? e : { ...e, zIndex: z.get(e.id)! }))
 }
 
@@ -232,7 +235,10 @@ export function distributeEls(els: SlideElement[], ids: string[], axis: "x" | "y
   return els.map((e) => (pos[e.id] ? { ...e, ...pos[e.id] } : e))
 }
 
-/** Style keys "Copy style" carries from one item to another of the same kind. */
+/**
+ * Style keys "Copy style" carries from one item to another of the same kind.
+ * Text takes its place in the box and its turn along with the type.
+ */
 const TEXT_STYLE: (keyof TextElement)[] = [
   "fontFamily",
   "fontSize",
@@ -241,6 +247,9 @@ const TEXT_STYLE: (keyof TextElement)[] = [
   "italic",
   "underline",
   "align",
+  "vAlign",
+  "vertical",
+  "rotation",
   "lineHeight",
   "letterSpacing",
   "effect",
@@ -253,12 +262,29 @@ const SHAPE_STYLE = [
   "fillGradient",
   "stroke",
   "strokeWidth",
+  "dash",
   "radius",
   "shadow",
 ] as const
 const IMAGE_STYLE = ["filter", "adjust", "frame"] as const
 
 export type CopiedStyle = { type: SlideElement["type"]; style: Record<string, unknown> }
+
+/**
+ * The look of a text box as it is seen. Words can carry their own font, size
+ * and colour over the box's, so the first words speak for the box.
+ */
+function seenStyle(el: TextElement): Partial<TextElement> {
+  const line = el.paragraphs?.find((p) => p.runs.some((r) => r.text.trim()))
+  const run = line?.runs.find((r) => r.text.trim())
+  if (!line || !run) return {}
+  const seen: Partial<TextElement> = {}
+  for (const k of RUN_STYLE_KEYS) if (run[k] !== undefined) Object.assign(seen, { [k]: run[k] })
+  if (line.align) seen.align = line.align
+  if (typeof line.lineHeight === "number") seen.lineHeight = line.lineHeight
+  else if (line.lineHeight) seen.lineHeight = line.lineHeight.px / (run.fontSize ?? el.fontSize)
+  return seen
+}
 
 export function copyStyle(el: SlideElement): CopiedStyle {
   const keys: readonly string[] =
@@ -270,11 +296,15 @@ export function copyStyle(el: SlideElement): CopiedStyle {
           ? IMAGE_STYLE
           : []
   const style: Record<string, unknown> = { opacity: el.opacity }
-  for (const k of keys) style[k] = structuredClone((el as unknown as Record<string, unknown>)[k])
+  const from = el.type === "text" ? { ...el, ...seenStyle(el) } : el
+  for (const k of keys) style[k] = structuredClone((from as unknown as Record<string, unknown>)[k])
   return { type: el.type, style }
 }
 
-/** Paste a copied style onto every selected item of the same kind. Opacity goes to all. */
+/**
+ * Paste a copied style onto every selected item of the same kind. Opacity goes
+ * to all, and locked items stay as they are.
+ */
 export function pasteStyleEls(
   els: SlideElement[],
   ids: string[],
@@ -282,15 +312,22 @@ export function pasteStyleEls(
 ): SlideElement[] {
   const want = new Set(ids)
   return els.map((e) => {
-    if (!want.has(e.id)) return e
+    if (!want.has(e.id) || e.locked) return e
     if (e.type !== copied.type) return { ...e, opacity: copied.style.opacity as number }
     const next = { ...e, ...structuredClone(copied.style) } as SlideElement
     if (next.type === "text" && next.paragraphs) {
-      // The pasted style wins over any per-word styling.
+      // The pasted style wins over any per-word styling. Links and raised verse
+      // numbers are part of what the words say, so they stay.
       next.paragraphs = next.paragraphs.map((p) => ({
         ...p,
         fontSize: undefined,
-        runs: p.runs.map((r) => ({ text: r.text })),
+        align: undefined,
+        lineHeight: undefined,
+        runs: p.runs.map((r) => ({
+          text: r.text,
+          ...(r.baseline ? { baseline: r.baseline } : {}),
+          ...(r.link ? { link: r.link } : {}),
+        })),
       }))
     }
     return next

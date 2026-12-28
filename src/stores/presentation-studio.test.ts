@@ -138,13 +138,57 @@ describe("Studio slide actions with undo and redo", () => {
     expect(get().draft!.slides[0].background.color).not.toBe("#123456")
   })
 
-  it("setBackgroundOnAll gives every slide the background in one step", async () => {
+  it("gives every slide this one's background in one step, and the slides added later", async () => {
     const { get } = await openDeck()
-    get().setBackgroundOnAll({ type: "solid", color: "#abcdef" })
+    get().setSlideBackground({ type: "solid", color: "#abcdef" })
+    const steps = get().past.length
+    get().putOnEverySlide([], true)
     expect(get().draft!.slides.every((x) => x.background.color === "#abcdef")).toBe(true)
-    expect(get().past).toHaveLength(1)
+    expect(get().past).toHaveLength(steps + 1)
+    get().insertSlide(null)
+    expect(get().draft!.slides.at(-1)!.background.color).toBe("#abcdef")
     get().undo()
-    expect(get().draft!.slides.some((x) => x.background.color === "#abcdef")).toBe(false)
+    get().undo()
+    expect(get().draft!.slides.filter((x) => x.background.color === "#abcdef")).toHaveLength(1)
+  })
+
+  it("moves a design behind the words of every slide in one step, in the order it was drawn", async () => {
+    const { get } = await openDeck()
+    const make = (id: string) => ({
+      ...ELEMENTS.find((e) => e.id === "square")!.make(get().draft!.master.shapeDefaults),
+      id,
+    })
+    get().addElements([make("band"), { ...make("dot"), animation: { type: "fade" } as never }])
+    get().addText()
+    get().setActiveSlide("s1")
+    get().addText()
+    get().setActiveSlide("s0")
+    const words = get().draft!.slides.map((x) => x.elements.filter((e) => e.type === "text"))
+    const steps = get().past.length
+
+    get().putOnEverySlide(["dot", "band"], false)
+    const { master, slides } = get().draft!
+    expect(master.elements.map((e) => e.id)).toEqual(["band", "dot"])
+    expect(slides.map((x) => x.elements)).toEqual(words)
+    const top = Math.max(...master.elements.map((e) => e.zIndex))
+    for (const x of slides) for (const e of x.elements) expect(top).toBeLessThan(e.zIndex)
+    // It would build in again on every slide.
+    expect(master.elements[1].animation).toBeUndefined()
+    expect(get().selectedIds).toEqual([])
+    expect(get().past).toHaveLength(steps + 1)
+
+    // A second design goes over the first and still under the words.
+    get().addElements([make("line")])
+    get().putOnEverySlide(["line"], false)
+    const order = [...get().draft!.master.elements].sort((a, b) => a.zIndex - b.zIndex)
+    expect(order.map((e) => e.id)).toEqual(["band", "dot", "line"])
+    expect(order[2].zIndex).toBeLessThan(1)
+
+    get().undo()
+    get().undo()
+    get().undo()
+    expect(get().draft!.master.elements).toEqual([])
+    expect(get().draft!.slides[0].elements).toHaveLength(3)
   })
 
   it("setSlidesTransition sets some slides or all of them", async () => {

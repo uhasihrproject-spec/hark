@@ -15,6 +15,7 @@ import {
   EyeIcon,
   EyeOffIcon,
   GroupIcon,
+  LayersIcon,
   LockIcon,
   LockOpenIcon,
   PaintbrushIcon,
@@ -33,7 +34,7 @@ import { useSettingsStore } from "@/stores/settings-store"
 import type { MenuEntry, MenuSpec } from "../shell"
 import { KEY } from "../keys"
 import type { AlignMode } from "../geometry"
-import { act, refocusIfLost, selectedElements } from "./actions"
+import { act, designItems, refocusIfLost, selectedElements } from "./actions"
 import { studioUi } from "./studio-ui"
 import { slideTitle } from "@/lib/slide-title"
 import type { TransitionType } from "@/types/transition"
@@ -54,6 +55,24 @@ export function alignItems(toSlide: boolean): MenuEntry[] {
     icon: a.icon,
     onSelect: () => act.align(a.mode, toSlide),
   }))
+}
+
+/** Only a slide has other slides to share with. The master is on all of them already. */
+function canPutOnEverySlide(): boolean {
+  const s = usePresentationStore.getState()
+  return !s.masterMode && s.themeEditingId === null
+}
+
+/** What of this slide's background every slide can take. */
+export function everySlideMenu(): MenuEntry[] {
+  return [
+    { label: "Background only", onSelect: () => act.useBackgroundEverywhere(false) },
+    {
+      label: "Background, shapes and pictures",
+      onSelect: () => act.useBackgroundEverywhere(true),
+      disabled: designItems().length === 0,
+    },
+  ]
 }
 
 /** The menu for the current selection. */
@@ -101,10 +120,26 @@ export function elementMenu(): MenuSpec {
       ? { label: "Unlock", hint: KEY.lock, icon: LockOpenIcon, onSelect: act.lock }
       : { label: "Lock", hint: KEY.lock, icon: LockIcon, onSelect: act.lock },
     { label: "Hide", icon: EyeOffIcon, onSelect: () => act.hide() },
+    ...(canPutOnEverySlide()
+      ? [
+          {
+            label: "Put on every slide",
+            icon: LayersIcon,
+            onSelect: act.putOnEverySlide,
+          },
+        ]
+      : []),
     "separator",
-    { label: "Copy style", icon: PaintbrushIcon, onSelect: act.copyStyle, disabled: many },
+    {
+      label: "Copy style",
+      hint: KEY.copyStyle,
+      icon: PaintbrushIcon,
+      onSelect: act.copyStyle,
+      disabled: many,
+    },
     {
       label: "Paste style",
+      hint: KEY.pasteStyle,
       icon: PaintbrushIcon,
       onSelect: act.pasteStyle,
       disabled: !ui.copiedStyle,
@@ -142,6 +177,9 @@ export function emptyMenu(): MenuSpec {
       icon: PaintbrushIcon,
       onSelect: () => studioUi.openColour("background"),
     },
+    ...(canPutOnEverySlide()
+      ? [{ label: "Use on every slide", icon: LayersIcon, items: everySlideMenu() }]
+      : []),
   ]
 }
 

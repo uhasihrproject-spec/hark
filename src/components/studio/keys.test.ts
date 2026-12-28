@@ -51,6 +51,8 @@ describe("canvasCommand", () => {
     expect(ctrl("c")).toEqual({ kind: "copy" })
     expect(ctrl("x")).toEqual({ kind: "cut" })
     expect(ctrl("v")).toEqual({ kind: "paste" })
+    expect(ctrl("C", { shiftKey: true })).toEqual({ kind: "copyStyle" })
+    expect(ctrl("V", { shiftKey: true })).toEqual({ kind: "pasteStyle" })
     expect(ctrl("d")).toEqual({ kind: "duplicate" })
     expect(ctrl("a")).toEqual({ kind: "selectAll" })
     expect(ctrl("g")).toEqual({ kind: "group" })

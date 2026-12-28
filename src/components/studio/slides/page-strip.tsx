@@ -515,7 +515,7 @@ export function PageStrip() {
           onClick={() => {
             // A side panel has nothing to set in the grid. The grid opens on the
             // slide on the canvas, not on one picked before it.
-            studioUi.set({ view: "grid", panel: null, slideSel: [] })
+            studioUi.set({ view: "grid", panel: null, painting: false, slideSel: [] })
             refocusIfLost()
           }}
         >

@@ -5,18 +5,8 @@
 import type { FocusEvent, KeyboardEvent as ReactKeyboardEvent } from "react"
 import { redo, refocusIfLost, stopEditing, undo } from "./actions"
 import { isLetterKey } from "@/lib/keys"
+import { isTextField } from "../focus"
 import { stepZoom, studioUi } from "./studio-ui"
-
-export function isTextField(t: EventTarget | null): boolean {
-  const el = t as HTMLElement | null
-  return (
-    !!el &&
-    (el.tagName === "INPUT" ||
-      el.tagName === "TEXTAREA" ||
-      el.tagName === "SELECT" ||
-      el.isContentEditable)
-  )
-}
 
 /** What a Studio does for the keys they all answer. */
 export interface StudioKeyActions {

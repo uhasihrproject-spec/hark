@@ -13,6 +13,8 @@ export type CanvasCommand =
   | { kind: "copy" }
   | { kind: "cut" }
   | { kind: "paste" }
+  | { kind: "copyStyle" }
+  | { kind: "pasteStyle" }
   | { kind: "undo" }
   | { kind: "redo" }
   | { kind: "group" }
@@ -68,9 +70,9 @@ export function canvasCommand(e: KeyLike): CanvasCommand | null {
   const is = (letter: string) => isLetterKey(e, letter)
   if (is("z")) return shift ? { kind: "redo" } : { kind: "undo" }
   if (is("y")) return { kind: "redo" }
-  if (is("c") && !shift) return { kind: "copy" }
+  if (is("c")) return { kind: shift ? "copyStyle" : "copy" }
   if (is("x") && !shift) return { kind: "cut" }
-  if (is("v") && !shift) return { kind: "paste" }
+  if (is("v")) return { kind: shift ? "pasteStyle" : "paste" }
   if (is("d")) return { kind: "duplicate" }
   if (is("a") && !shift) return { kind: "selectAll" }
   if (is("g")) return shift ? { kind: "ungroup" } : { kind: "group" }
@@ -126,6 +128,8 @@ export function gridCommand(e: KeyLike, columns: number): GridCommand | null {
 export const KEY = {
   copy: `${MOD}C`,
   paste: `${MOD}V`,
+  copyStyle: `${MOD}${SHIFT}C`,
+  pasteStyle: `${MOD}${SHIFT}V`,
   duplicate: `${MOD}D`,
   delete: "Del",
   forward: `${MOD}]`,

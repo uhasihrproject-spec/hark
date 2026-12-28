@@ -227,6 +227,7 @@ export function ThemeStudio({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
           data-studio-root
+          data-shows-heard=""
           aria-describedby={undefined}
           className="fixed inset-0 z-50 flex flex-col bg-canvas text-text outline-none"
           onOpenAutoFocus={takeKeys}
@@ -280,7 +281,7 @@ export function ThemeStudio({
               keysBack={focusSlide}
             />
             {drawerOpen && !panel && <ThemeDrawer />}
-            <Stage kind={kind} />
+            <Stage kind={kind} onLeave={back} />
             <ThemeSidePanel />
           </div>
           <LeaveConfirm />

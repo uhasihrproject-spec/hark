@@ -143,8 +143,12 @@ export interface LookState {
   setSlidesTransition: (ids: string[] | null, spec: TransitionSpec, history?: boolean) => void
   /** Set the background of the slide or master in view, or of `place`. */
   setSlideBackground: (bg: SlideBackground, history?: boolean, place?: ElementPlace) => void
-  /** Give every slide this background. */
-  setBackgroundOnAll: (bg: SlideBackground) => void
+  /**
+   * Move items from the slide in view to the master, behind every slide's own
+   * items. With `background` every slide takes this one's background, and so
+   * does the master, so slides added later have it too.
+   */
+  putOnEverySlide: (ids: string[], background: boolean) => void
 }
 
 export type PresentationState = LibraryState &
