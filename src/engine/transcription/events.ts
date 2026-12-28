@@ -1,7 +1,9 @@
 import { openSettings } from "@/lib/settings-dialog"
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { useAudioStore } from "@/stores/audio-store"
 import { useBibleStore, type ActiveTranslation } from "@/stores/bible-store"
 import { closeMicTest, useMicTest } from "@/stores/mic-test-store"
+import { useSettingsStore } from "@/stores/settings-store"
 import { useTranscriptStore } from "@/stores/transcript-store"
 import type { AudioLevel } from "@/types"
 import { island } from "../island"
@@ -167,6 +169,21 @@ export function startTranscriptionEvents(): () => void {
       useAudioStore.getState().setSourceLost(true)
       if (!isReady()) answerWaiting(MIC_FAILED, true)
       if (owned()) return
+      if (useSettingsStore.getState().audioDeviceId === PHONE_MIC) {
+        island.setProblem({
+          label: "Phone disconnected",
+          title: "Hark can't hear the preacher's phone",
+          detail: `Open the Hark page on the phone again, or use the computer's mic. Nothing heard since ${clock()}. Detection is paused.`,
+          action: {
+            label: "Use computer's mic",
+            run: () => {
+              const s = useSettingsStore.getState()
+              s.setAudioDeviceId(s.micBeforePhone)
+            },
+          },
+        })
+        return
+      }
       island.setProblem({
         label: "Mic disconnected",
         title: "Hark can't hear the sermon",

@@ -1,6 +1,7 @@
 use super::*;
 use crate::command::{CommandSink, Source};
 use crate::hub::{sha256_hex, Notice, Notify, PictureUpdate};
+use crate::mic::{Microphone, PhoneMicrophone};
 use crate::search::{Found, Hit, HitKind, SearchError, SearchKind, SearchProvider, Searcher};
 use crate::status::new_shared_status;
 use std::sync::Mutex;
@@ -252,6 +253,7 @@ fn hub() -> (Arc<Hub>, Arc<Count>, Notices) {
             sink.clone(),
             new_shared_status(),
             notify,
+            None,
             None,
         ),
         sink,
@@ -608,6 +610,7 @@ async fn a_search_over_the_link_is_answered_for_an_operator_and_refused_for_a_pr
         new_shared_status(),
         Arc::new(|_| {}),
         Some(Searcher(provider.clone())),
+        None,
     );
     let (listener, base) = relay_listener().await;
     let mut link = start_relay(hub.clone(), &base).unwrap();
@@ -1355,4 +1358,195 @@ async fn stopping_the_phone_server_ends_the_link_too() {
 async fn a_bad_relay_address_is_refused_at_once() {
     let (hub, _, _) = hub();
     assert!(start_relay(hub, "ftp://relay").is_err());
+}
+
+// --- A phone as the microphone ---
+
+#[test]
+fn word_of_a_phone_microphone_parses() {
+    assert_eq!(
+        parse_in(r#"{"type":"mic","ready":true,"key_hash":"KH"}"#),
+        Some(In::Mic {
+            ready: true,
+            key_hash: Some("KH".into())
+        })
+    );
+    assert_eq!(
+        parse_in(r#"{"type":"mic","ready":false}"#),
+        Some(In::Mic {
+            ready: false,
+            key_hash: None
+        })
+    );
+}
+
+struct FakeMic {
+    wanted: watch::Sender<bool>,
+    seen: Mutex<Vec<String>>,
+}
+
+impl PhoneMicrophone for FakeMic {
+    fn ready(&self, ready: bool) {
+        self.seen.lock().unwrap().push(format!("ready {ready}"));
+    }
+
+    fn packet(&self, bytes: &[u8]) {
+        self.seen.lock().unwrap().push(format!("packet {bytes:?}"));
+    }
+
+    fn wanted(&self) -> watch::Receiver<bool> {
+        self.wanted.subscribe()
+    }
+}
+
+struct WithMic {
+    hub: Arc<Hub>,
+    mic: Arc<FakeMic>,
+    notices: Notices,
+    listener: TcpListener,
+    ws: Ws,
+    link: RelayHandle,
+}
+
+impl WithMic {
+    async fn new() -> Self {
+        let mic = Arc::new(FakeMic {
+            wanted: watch::channel(false).0,
+            seen: Mutex::default(),
+        });
+        let notices: Notices = Arc::default();
+        let heard = notices.clone();
+        let hub = Hub::new(
+            "k".repeat(64),
+            Arc::new(Count::default()),
+            new_shared_status(),
+            Arc::new(move |n| heard.lock().unwrap().push(n)),
+            None,
+            Some(Microphone(mic.clone())),
+        );
+        let (listener, base) = relay_listener().await;
+        let link = start_with(
+            hub.clone(),
+            &base,
+            Timing {
+                retry_after: |_| Duration::from_millis(10),
+                ..TIMING
+            },
+        )
+        .unwrap();
+        let ws = connected(&listener, &hub).await;
+        Self {
+            hub,
+            mic,
+            notices,
+            listener,
+            ws,
+            link,
+        }
+    }
+
+    async fn offer(&mut self, key: &str) {
+        let hash = sha256_hex(key);
+        say(
+            &mut self.ws,
+            json!({ "type": "mic", "ready": true, "key_hash": hash }),
+        )
+        .await;
+    }
+
+    async fn told(&mut self) -> Value {
+        next_until(&mut self.ws, |m| m["type"] == "mic").await["on"].clone()
+    }
+
+    async fn sound(&mut self, bytes: &'static [u8]) {
+        self.ws.send(Message::Binary(bytes.into())).await.unwrap();
+    }
+
+    /// Waits until Hark has done with everything sent to it so far.
+    async fn settled(&mut self) {
+        say(
+            &mut self.ws,
+            json!({ "type": "control", "id": 99, "body": {} }),
+        )
+        .await;
+        next_until(&mut self.ws, |m| m["type"] == "reply" && m["id"] == 99).await;
+    }
+
+    fn seen(&self) -> Vec<String> {
+        std::mem::take(&mut *self.mic.seen.lock().unwrap())
+    }
+
+    fn mic_notices(&self) -> Vec<bool> {
+        let notices = self.notices.lock().unwrap();
+        let ready = |n: &Notice| match n {
+            Notice::Mic { ready } => Some(*ready),
+            _ => None,
+        };
+        notices.iter().filter_map(ready).collect()
+    }
+}
+
+#[tokio::test]
+async fn a_phones_sound_reaches_the_microphone_and_the_relay_hears_when_it_is_wanted() {
+    let mut t = WithMic::new().await;
+    // Nobody has offered yet, so sound that turns up is not taken.
+    t.sound(b"early").await;
+    let key = t.hub.key_for(Role::Preacher);
+    t.offer(&key).await;
+    assert_eq!(t.told().await, false);
+    t.mic.wanted.send_replace(true);
+    assert_eq!(t.told().await, true);
+    t.sound(b"ab").await;
+    t.settled().await;
+    assert_eq!(t.seen(), ["ready true", "packet [97, 98]"]);
+
+    // Another phone takes over. It is still ready, and hears at once that it is wanted.
+    t.offer(&key).await;
+    assert_eq!(t.told().await, true);
+    assert_eq!(t.seen(), [""; 0]);
+
+    say(&mut t.ws, json!({ "type": "mic", "ready": false })).await;
+    t.sound(b"late").await;
+    t.settled().await;
+    assert_eq!(t.seen(), ["ready false"]);
+    assert_eq!(t.mic_notices(), [true, false]);
+    t.link.stop().await;
+}
+
+#[tokio::test]
+async fn a_phone_without_a_key_that_works_is_never_the_microphone() {
+    let mut t = WithMic::new().await;
+    let old = t.hub.key_for(Role::Preacher);
+    t.offer("not a key").await;
+    t.sound(b"no").await;
+    say(&mut t.ws, json!({ "type": "mic", "ready": true })).await;
+    t.settled().await;
+    assert_eq!(t.seen(), [""; 0]);
+
+    t.offer(&old).await;
+    t.told().await;
+    t.hub.disconnect_all();
+    assert_eq!(t.seen(), ["ready true", "ready false"]);
+    // The relay may not have heard of the new keys yet.
+    t.offer(&old).await;
+    t.sound(b"no").await;
+    t.settled().await;
+    assert_eq!(t.seen(), [""; 0]);
+    t.link.stop().await;
+}
+
+#[tokio::test]
+async fn a_phone_is_gone_when_the_link_drops_and_back_when_the_relay_says_so() {
+    let mut t = WithMic::new().await;
+    let key = t.hub.key();
+    t.offer(&key).await;
+    t.told().await;
+    t.mic.wanted.send_replace(true);
+    t.ws.close(None).await.unwrap();
+    until("the phone is gone", || t.mic_notices() == [true, false]).await;
+    t.ws = connected(&t.listener, &t.hub).await;
+    t.offer(&key).await;
+    assert_eq!(t.told().await, true);
+    t.link.stop().await;
+    assert_eq!(t.mic_notices(), [true, false, true, false]);
 }

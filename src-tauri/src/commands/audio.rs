@@ -105,7 +105,8 @@ pub fn start_mic_check<R: Runtime>(
             if stop.load(Ordering::SeqCst) {
                 return;
             }
-            let (frames_tx, frames_rx) = crossbeam_channel::bounded::<AudioFrame>(16);
+            let room = hark_audio::capture::queue_for(device_id.as_deref());
+            let (frames_tx, frames_rx) = crossbeam_channel::bounded::<AudioFrame>(room);
             let config = AudioConfig { device_id, gain };
             let lost = Arc::new(AtomicBool::new(false));
             let capture = match hark_audio::capture::start(config, frames_tx, lost.clone()) {

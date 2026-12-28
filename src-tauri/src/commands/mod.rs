@@ -14,6 +14,7 @@ pub mod latest_only;
 pub mod live_output;
 pub mod media;
 pub mod packs;
+pub mod phone_mic;
 pub mod picture;
 pub mod pptx;
 pub mod presentations;

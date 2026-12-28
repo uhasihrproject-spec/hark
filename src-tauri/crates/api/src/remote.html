@@ -180,6 +180,20 @@ h1{font-size:32px;line-height:1.1;margin:0;font-weight:800;letter-spacing:-.02em
 .sheet.tight .frow .x2{display:flex}
 .sheet.tight .field{min-height:52px}
 @media (max-width:400px){.docks .sched{gap:8px;padding:0 12px}.docks .sched:not(.find)>svg:last-child{display:none}}
+/* this phone as the microphone */
+.ms{display:flex;align-items:center;gap:12px;margin:0 0 8px;padding:8px 6px 8px 14px;border:1.5px solid var(--line);border-radius:18px;background:var(--raise)}
+.ms>div{flex:1;min-width:0}
+.ms b{display:block;font-size:16px;line-height:1.25}
+.ms small{display:block;color:var(--dim);font-size:13px;line-height:1.35}
+.ms .link{flex:none;color:#fff;padding:0 10px}
+.ms.live{border-color:var(--glacier)}
+.ms.live>svg{color:var(--glacier)}
+.ms.amb{border-color:#5a4210;background:#1e1606}
+.ms.amb>svg,.ms.amb b{color:var(--amber)}
+.ms .lv{display:block;height:4px;border-radius:2px;background:#2d2d2d;margin-top:6px;overflow:hidden}
+.ms .lv i{display:block;height:100%;background:var(--glacier);transform:scaleX(0);transform-origin:0 0}
+.mic{flex:none}
+.mic .hint{color:var(--dim);font-size:13px}
 /* live picture */
 .pic{position:relative;margin-top:12px;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;border:2px solid #333}
 .pic img{display:block;width:100%;height:100%;object-fit:contain;background:#000}
@@ -396,7 +410,7 @@ function onBlock(b){
   for(q in S.reqs)S.busy[S.reqs[q].k]=1;
   settle();
   // The server says which view this phone has. A phone that asked for none gets it from its key.
-  if(re&&re!==S.role){leavePicture();S.role=re;save()}else re=null;
+  if(re&&re!==S.role){leavePicture();if(re!=="preacher")micOff();S.role=re;save()}else re=null;
   if(j.heard&&S.hidden.id&&S.hidden.id!==j.heard.id)S.hidden={};
   var nb=sbOf(j),ob=sbOf(old);
   if(nb&&(!ob||ob.title!==nb.title))say(nb.title+(nb.detail?". "+nb.detail:""));
@@ -414,7 +428,7 @@ function setOk(v,noRender){
 }
 function lost401(){forget("This phone was disconnected from Hark. Enter a new code.")}
 function wrongRole(){forget("This phone can't open the view it asked for. Enter a new code from the booth.")}
-function forget(msg){for(var q in S.reqs)clearTimeout(S.reqs[q].t);S.reqs={};leavePicture();S.key=null;S.host=null;S.role=null;save();showCode(msg)}
+function forget(msg){for(var q in S.reqs)clearTimeout(S.reqs[q].t);S.reqs={};leavePicture();micOff();S.key=null;S.host=null;S.role=null;save();showCode(msg)}
 
 /* ---------- live picture ---------- */
 /* Only the operator view has one. The server sends a small "picture" event when the
@@ -645,12 +659,13 @@ function preacherView(){
   b+=live?'<section class="card grow'+(bl?" dim":"")+'" aria-label="On screen"><div class="hd">'+(bl?'<span class="hold"></span>Held behind Blank':(S.ok&&!closed()?'<i></i>':"")+'On screen')+'<em>'+esc(slideOf(live))+'</em></div><h2>'+esc(live.title)+'</h2>'+(live.text?'<p class="tx">'+esc(live.text)+'</p>':"")+segs(live)+'</section>':
     '<section class="card grow"><div class="hd">On screen</div><p class="empty">Nothing on screen.</p></section>';
   b+=heardCard(false);
+  var tail=micButton();
   b+=nx?'<section class="card next small" aria-label="Up next"><div class="hd">Up next</div><h3>'+esc(nx.title)+'</h3>'+(nx.text?'<p class="tx">'+esc(nx.text)+'</p>':"")+'</section>':
     live?'<section class="card next small"><div class="hd">Up next</div><p class="empty">'+(live.slide_count?"This is the last "+partName(live).toLowerCase()+" of this item.":"Nothing more in this item.")+'</p></section>':"";
   var foot=(bl?'<p class="hint">Next and Previous wait until the booth shows the screen again.</p>':"")+
    (s.policy&&s.policy.preacher_blank?'<div style="padding-top:8px">'+blankBtn(bl)+'</div>':"")+
    '<div class="nav">'+btn("out p","prev",null,"Previous",bl,"l","prev")+btn("go n","next",null,"Next",bl,"r","next")+'</div>';
-  return h+banner()+'<div class="scroll'+(S.ok?"":" grey")+'">'+b+'</div><div class="dock">'+foot+'</div>';
+  return h+banner()+'<div class="scroll'+(S.ok?"":" grey")+'">'+b+tail+'</div><div class="dock">'+micStrip()+foot+'</div>';
 }
 function blankBtn(bl){return btn(bl?"sel sm":"out sm","blank",null,bl?"Show screens":"Blank screen",false,bl?"eye":"sq","blank",!bl)}
 function bigWait(){var st=stat();return '<div class="big"><b>'+(st!=="offline"?"Connecting…":S.away?"Hark isn't connected":"Can't reach Hark")+'</b><span>'+(st!=="offline"?"Waiting for Hark.":S.away?AWAY:"Check this phone's Wi-Fi or data.")+'</span></div>'}
@@ -886,6 +901,167 @@ function findClick(a,id){
 }
 if(window.visualViewport){window.visualViewport.addEventListener("resize",fit);window.visualViewport.addEventListener("scroll",fit)}
 
+/* ---------- this phone as the microphone ---------- */
+/* Only through the relay: a browser lends its microphone to an https page alone, and the page
+   Hark serves on the church Wi-Fi is plain http. The microphone stays open while the phone
+   offers itself, but sound leaves it only while Hark listens, which the relay says. */
+var M={want:false,open:false,held:false,on:false,gen:0,n:0,fails:0,sound:0,ws:null,ctx:null,track:null,tick:0,retry:0,said:""};
+var MIC_NO={NotAllowedError:"This phone didn't let the page use its microphone. Allow it in the browser's settings, then try again.",NotFoundError:"This phone has no microphone the page can use.",NotReadableError:"Another app is using this phone's microphone. Close that app, then try again."};
+/* Runs in the browser's sound thread, so it can use nothing from this page. It brings the sound
+   to 16 kHz and packs each tenth of a second as crates/audio/src/phone.rs reads it: a version,
+   the coder's state, room for the packet's number, then 1,600 samples at 4 bits each. */
+function micSound(){
+  var STEPS=[7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767];
+  var MOVE=[-1,-1,-1,-1,2,4,6,8],RATE=16000,LEN=1600,HEAD=8,PARTS=128;
+  registerProcessor("hark-mic",class extends AudioWorkletProcessor{
+    constructor(){
+      super();
+      /* A low-pass filter, worked out ahead for each place a new sample can fall between two old ones. */
+      var half=this.half=Math.max(16,Math.ceil(sampleRate/1000)),taps=2*half,cut=.45*Math.min(RATE,sampleRate)/sampleRate;
+      this.filter=new Float32Array((PARTS+1)*taps);
+      for(var p=0;p<=PARTS;p++){
+        var sum=0,k,x,v;
+        for(k=0;k<taps;k++){x=k-half+1-p/PARTS;v=(x===0?2*cut:Math.sin(2*Math.PI*cut*x)/(Math.PI*x))*Math.max(0,.54+.46*Math.cos(Math.PI*x/half));this.filter[p*taps+k]=v;sum+=v}
+        for(k=0;k<taps;k++)this.filter[p*taps+k]/=sum;
+      }
+      this.held=new Float32Array(taps+1024);this.have=taps;this.at=half;
+      this.sample=0;this.index=0;this.begin();
+      this.port.onmessage=()=>{this.done=true};
+    }
+    begin(){
+      this.packet=new Uint8Array(HEAD+LEN/2);this.count=0;this.peak=0;
+      this.packet[0]=1;this.packet[1]=this.index;this.packet[2]=this.sample>>8&255;this.packet[3]=this.sample&255;
+    }
+    process(inputs){
+      var sound=inputs[0]&&inputs[0][0];
+      if(this.done)return false;
+      if(!sound)return true;
+      var taps=2*this.half,step=sampleRate/RATE;
+      this.held.set(sound,this.have);this.have+=sound.length;
+      while(Math.floor(this.at)+this.half<this.have){
+        var whole=Math.floor(this.at),row=Math.round((this.at-whole)*PARTS)*taps,from=whole-this.half+1,y=0;
+        for(var k=0;k<taps;k++)y+=this.held[from+k]*this.filter[row+k];
+        this.put(y);this.at+=step;
+      }
+      var gone=Math.min(this.have,Math.floor(this.at)-this.half+1);
+      this.held.copyWithin(0,gone,this.have);this.have-=gone;this.at-=gone;
+      return true;
+    }
+    put(y){
+      var size=Math.abs(y);if(size>this.peak)this.peak=size;
+      var step=STEPS[this.index],away=Math.max(-32768,Math.min(32767,Math.round(y*32767)))-this.sample,code=away<0?8:0,moved=step>>3;
+      away=Math.abs(away);
+      if(away>=step){code|=4;away-=step;moved+=step}
+      if(away>=step>>1){code|=2;away-=step>>1;moved+=step>>1}
+      if(away>=step>>2){code|=1;moved+=step>>2}
+      this.sample=Math.max(-32768,Math.min(32767,this.sample+(code&8?-moved:moved)));
+      this.index=Math.max(0,Math.min(88,this.index+MOVE[code&7]));
+      this.packet[HEAD+(this.count>>1)]|=this.count&1?code<<4:code;
+      if(++this.count===LEN){var b=this.packet.buffer;this.port.postMessage({packet:b,peak:this.peak},[b]);this.begin()}
+    }
+  });
+}
+function micOn(){
+  if(M.want)return;
+  if(!S.host){note("The booth has to turn on “Work on mobile data & guest Wi-Fi” in Hark first. Then enter a new code here.");return}
+  var A=window.AudioContext||window.webkitAudioContext,md=navigator.mediaDevices;
+  if(!A||!window.AudioWorkletNode||!md||!md.getUserMedia){note("This browser can't share its microphone. Open this page in Chrome or Safari.");return}
+  var gen=++M.gen,ctx,url;
+  M.want=true;M.open=M.held=M.on=false;M.fails=0;S.note=null;
+  /* Made inside the tap: an iPhone gives no sound to a page that starts it later. */
+  try{ctx=M.ctx=new A();if(ctx.resume)ctx.resume().catch(function(){})}catch(e){micOff();micNote();return}
+  render();
+  md.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:true}}).then(function(stream){
+    if(gen!==M.gen){stream.getTracks().forEach(function(t){t.stop()});return}
+    M.track=stream.getAudioTracks()[0];
+    url=URL.createObjectURL(new Blob(["("+micSound+")()"],{type:"text/javascript"}));
+    return ctx.audioWorklet.addModule(url).then(function(){
+      URL.revokeObjectURL(url);if(gen!==M.gen)return;
+      var node=M.node=new AudioWorkletNode(ctx,"hark-mic");
+      node.port.onmessage=function(e){if(gen===M.gen)micPacket(e.data)};
+      /* Joined to the speaker, silent, because Safari runs nothing that isn't. */
+      ctx.createMediaStreamSource(stream).connect(node);node.connect(ctx.destination);
+      M.sound=Date.now();M.tick=setInterval(micTick,1000);
+      micJoin(gen);wake();
+    });
+  }).catch(function(e){if(gen!==M.gen)return;micOff();micNote(e&&e.name)});
+}
+function micNote(name){note(MIC_NO[name]||"Couldn't start this phone's microphone. Try again.")}
+function micOff(msg){
+  if(!M.want)return;
+  M.gen++;M.want=M.open=M.held=M.on=false;M.said="";
+  clearInterval(M.tick);clearTimeout(M.retry);
+  micLeave();
+  if(M.node){try{M.node.port.postMessage(0);M.node.disconnect()}catch(e){}M.node=null}
+  if(M.track){M.track.stop();M.track=null}
+  if(M.ctx){try{M.ctx.close().catch(function(){})}catch(e){}M.ctx=null}
+  if(msg)note(msg);else if(S.screen==="app")render();
+}
+/* After a call or a locked screen. The phone may only have paused the sound, or ended it for good. */
+function micAgain(){
+  if(!M.want)return;
+  if(M.track&&M.track.readyState==="ended"){micOff();micOn();return}
+  if(M.ctx&&M.ctx.resume)M.ctx.resume().catch(function(){});
+}
+function micLeave(){var ws=M.ws;M.ws=null;if(ws){ws.onopen=ws.onmessage=ws.onclose=null;try{ws.close()}catch(e){}}}
+function micJoin(gen){
+  if(gen!==M.gen)return;
+  var ws=M.ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/v1/mic?host="+encodeURIComponent(S.host));
+  M.heard=M.pinged=Date.now();
+  ws.onopen=function(){ws.send(JSON.stringify({type:"hello",key:S.key}))};
+  ws.onmessage=function(e){
+    M.heard=Date.now();
+    var j;try{j=JSON.parse(e.data)}catch(x){return}
+    if(!j||j.type!=="mic")return;
+    M.open=true;M.fails=0;M.on=j.on===true;render();
+  };
+  ws.onclose=function(e){
+    if(e.code===4001)micOff("Hark didn't know this phone. Enter a new code from the booth.");
+    else if(e.code===4004)micOff("Another phone is the microphone now.");
+    else micDropped(gen);
+  };
+}
+/* M.on stays as it was, so the packets missed meanwhile are counted and Hark keeps its times right. */
+function micDropped(gen){
+  var wait=DELAYS[Math.min(M.fails++,3)];
+  micLeave();M.open=false;render();
+  M.retry=setTimeout(function(){micJoin(gen)},wait);
+}
+function micPacket(m){
+  if(M.track&&M.track.muted)return;
+  M.sound=Date.now();
+  if(M.held){M.held=false;render()}
+  if(!M.on)return;
+  M.n=M.n+1>>>0;
+  new DataView(m.packet).setUint32(4,M.n);
+  /* On a slow connection the sound waiting to go is seconds old, so newer sound is left out until it clears. */
+  if(M.open&&M.ws&&M.ws.bufferedAmount<32768)M.ws.send(m.packet);
+  var lv=$(".ms .lv i");if(lv)lv.style.transform="scaleX("+Math.min(1,Math.sqrt(m.peak)).toFixed(2)+")";
+}
+function micTick(){
+  var now=Date.now();
+  if(!M.held&&now-M.sound>2500){M.held=true;render()}
+  if(!M.ws)return;
+  if(now-M.heard>(M.open?25000:15000))micDropped(M.gen);
+  else if(M.open&&now-M.pinged>=10000){M.pinged=now;M.ws.send('{"type":"ping"}')}
+}
+function micButton(){
+  if(M.want||!S.snap.mic)return"";
+  return '<div class="mic">'+btn("out sm","mic",null,"Use this phone as the microphone",false,"mic")+'<p class="hint">Your voice goes to Hark over the internet. It isn\'t kept.</p></div>';
+}
+function micStrip(){
+  if(!M.want)return"";
+  var cls="",t,d="",act='<button class="link" data-a="micx">Stop</button>',keep="Keep this page open. Locking the phone stops the microphone.";
+  if(!M.track)t="Starting the microphone…",d="Allow it if this phone asks.";
+  else if(M.held)cls=" amb",t="This phone stopped its microphone",d="A call, another app or a locked screen can do that.",act='<button class="link" data-a="micr">Turn back on</button>';
+  else if(!M.open)cls=M.fails?" amb":"",t=M.fails?"Reconnecting the microphone…":"Connecting the microphone…";
+  else if(M.on)cls=" live",t="Hark is listening to this phone",d=keep;
+  else if(S.snap&&S.snap.mic==="chosen")t="Microphone ready",d="Nothing is sent until Hark starts listening. Keep this page open.";
+  else t="Microphone ready",d="Ask the booth to pick “Preacher's phone” as Hark's microphone.";
+  if(t!==M.said){M.said=t;say(t)}
+  return '<section class="ms'+cls+'" aria-label="Microphone">'+ic("mic")+'<div><b>'+esc(t)+'</b>'+(d?'<small>'+esc(d)+'</small>':"")+(cls===" live"?'<span class="lv" aria-hidden="true"><i></i></span>':"")+'</div>'+act+'</section>';
+}
+
 /* ---------- events ---------- */
 document.addEventListener("click",function(e){
   var t=e.target.closest?e.target.closest("[data-a]"):null;
@@ -906,6 +1082,9 @@ document.addEventListener("click",function(e){
   if(a==="menu"){S.menu=!S.menu;render();return}
   if(S.menu){S.menu=false}
   if(a==="disc"){forget()}
+  else if(a==="mic")micOn();
+  else if(a==="micx")micOff();
+  else if(a==="micr")micAgain();
   else if(a==="show")send("show",S.snap?S.snap.preview_rev:undefined);
   else if(a==="prev"||a==="next")send(a);
   else if(a==="blank")send("blank",!(S.snap&&S.snap.blanked));
@@ -946,6 +1125,7 @@ document.addEventListener("fullscreenchange",function(){if(!document.fullscreenE
 document.addEventListener("visibilitychange",function(){
   if(document.visibilityState!=="visible")return;
   if(S.key&&!S.ok&&S.screen!=="code")startStream();
+  if(M.held)micAgain();
   wake();
 });
 

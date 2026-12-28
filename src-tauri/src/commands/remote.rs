@@ -250,6 +250,7 @@ pub async fn start_http<R: Runtime>(
         host: "0.0.0.0".into(),
         key: new_key(),
         search: Some(Searcher(Arc::new(AppSearch { app: app.clone() }))),
+        mic: Some(super::phone_mic::phone_microphone()),
     };
 
     let notify: Notify = {
@@ -857,7 +858,7 @@ mod address_tests {
     /// The preacher's link must never carry the operator's key.
     #[test]
     fn each_role_gets_a_link_with_its_own_key() {
-        let config = HttpConfig { port: 0, host: "127.0.0.1".into(), key: new_key(), search: None };
+        let config = HttpConfig { port: 0, host: "127.0.0.1".into(), key: new_key(), search: None, mic: None };
         let start = start_http_server(config, Arc::new(Quiet), new_shared_status(), Arc::new(|_| {}));
         let started = tauri::async_runtime::block_on(start).unwrap();
         let (hub, port) = (started.handle.hub(), started.bound_port);

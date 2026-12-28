@@ -166,6 +166,16 @@ pub struct Sermon {
     pub after_end: AfterEnd,
 }
 
+/// Whether Hark's microphone is a phone, for the phone that offers to be it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MicChoice {
+    /// The phone is the chosen microphone.
+    Chosen,
+    /// Hark listens to a microphone on the computer.
+    Other,
+}
+
 /// Snapshot of the current application state. The frontend pushes the full
 /// operator version. `GET /api/v1/status` and the event stream send the
 /// version for the caller's role.
@@ -203,6 +213,9 @@ pub struct StatusSnapshot {
     /// Only an operator gets it, and only from a Hark that has Sermon.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sermon: Option<Sermon>,
+    /// Only from a Hark that can listen to a phone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mic: Option<MicChoice>,
     /// Who this copy was made for. Filled on output, ignored on input.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub role: Option<Role>,
@@ -350,6 +363,17 @@ mod tests {
     }
 
     #[test]
+    fn a_preacher_is_told_whether_their_phone_is_the_microphone() {
+        let pushed: StatusSnapshot = serde_json::from_str(r#"{"mic":"chosen"}"#).unwrap();
+        for role in Role::BOTH {
+            assert_eq!(serde_json::to_value(pushed.for_role(role)).unwrap()["mic"], "chosen");
+        }
+        // A Hark that can't listen to a phone says nothing, so the phone offers nothing.
+        let old = serde_json::to_value(full().for_role(Role::Preacher)).unwrap();
+        assert!(old.get("mic").is_none());
+    }
+
+    #[test]
     fn a_new_sermon_block_wakes_phones_once() {
         let status = new_shared_status();
         let mut rx = status.subscribe();
@@ -473,6 +497,7 @@ mod tests {
             (Kind::Other, "other"),
         ]);
         both_ways(&[(RowState::OnScreen, "on_screen"), (RowState::Preview, "preview")]);
+        both_ways(&[(MicChoice::Chosen, "chosen"), (MicChoice::Other, "other")]);
         both_ways(&[(Tone::Problem, "problem"), (Tone::Info, "info")]);
         both_ways(&[(AfterEnd::Timer, "timer"), (AfterEnd::Save, "save"), (AfterEnd::Ask, "ask")]);
     }

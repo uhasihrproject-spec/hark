@@ -220,7 +220,7 @@ What the room sees:
 
 Settings opens over the live screen with a list of pages down the left. The selected page is solid white.
 
-- **Microphone.** Mic choice, a live meter with a target zone ("Speech should land here"), mic boost and Test mic. Fix mic on the island lands on a step-by-step version of this page.
+- **Microphone.** Mic choice (including the preacher's phone, once it offers itself from the phone page), a live meter with a target zone ("Speech should land here"), mic boost and Test mic. Fix mic on the island lands on a step-by-step version of this page.
 - **Speech to text.** Deepgram (online, needs a key) or Whisper (offline, no key, a one-time 874 MB download, and only quick enough on a fast computer; Hark checks the speed before offering it). Whether transcripts are kept is set here too.
 - **Bible version.** Installed Bibles, the one in use, and more to download.
 - **Verse detection.** Automatic showing, the confidence slider (80% is the recommended default), the 2.5 second delay, and whether heard verses and hymns are added to the schedule. Automatic showing covers sure hymn matches too.

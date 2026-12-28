@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { PHONE_MIC } from "@/lib/phone-mic"
 
 const mockGet = vi.fn()
 const mockSet = vi.fn()
@@ -160,6 +161,24 @@ describe("settings store", () => {
     await hydrateSettings()
 
     expect(useSettingsStore.getState().hotkeys).toEqual({ blank: "KeyH" })
+  })
+
+  it("never saves the phone as the mic, and keeps the computer's own mic from before it", async () => {
+    mockGet.mockImplementation(async (key: string) => (key === "audioDeviceId" ? "usb-mic" : null))
+    const { hydrateSettings, useSettingsStore } = await import("./settings-store")
+    await hydrateSettings()
+    const { setAudioDeviceId } = useSettingsStore.getState()
+    setAudioDeviceId(PHONE_MIC)
+    // Choosing it twice must not make the phone its own way back.
+    setAudioDeviceId(PHONE_MIC)
+    await flushSave()
+
+    expect(useSettingsStore.getState()).toMatchObject({
+      audioDeviceId: PHONE_MIC,
+      micBeforePhone: "usb-mic",
+    })
+    expect(mockSet).toHaveBeenCalledWith("audioDeviceId", "usb-mic")
+    expect(mockSet).not.toHaveBeenCalledWith("audioDeviceId", PHONE_MIC)
   })
 
   it("keeps words large by default, saves Keep words large and loads it back", async () => {

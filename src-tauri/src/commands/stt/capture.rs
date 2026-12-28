@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use hark_audio::phone::is_phone;
 use hark_audio::{AudioConfig, AudioFrame};
 use tauri::{AppHandle, Emitter, Runtime};
 
@@ -73,7 +74,7 @@ impl<R: Runtime> FanOut<R> {
         // `read` checks it, along with frame silence, to notice the loss.
         let device_lost = Arc::new(AtomicBool::new(false));
         let mut mic = MicWatch::new(self.live.session);
-        let mut dropped = Dropped::new(&self.provider);
+        let mut dropped = Dropped::new(&self.provider, self.phone());
         let mut frame_count: u64 = 0;
 
         while self.live.active.load(Ordering::SeqCst) {
@@ -81,7 +82,9 @@ impl<R: Runtime> FanOut<R> {
                 device_id: self.device_id.clone(),
                 gain: self.mic_gain.clone(),
             };
-            let (frames_tx, frames) = crossbeam_channel::bounded::<AudioFrame>(64);
+            let (frames_tx, frames) = crossbeam_channel::bounded::<AudioFrame>(
+                hark_audio::capture::queue_for(self.device_id.as_deref()),
+            );
             device_lost.store(false, Ordering::SeqCst);
 
             match hark_audio::capture::start(config, frames_tx, device_lost.clone()) {
@@ -115,6 +118,10 @@ impl<R: Runtime> FanOut<R> {
         log::info!("Audio capture stopped on fanout thread");
     }
 
+    fn phone(&self) -> bool {
+        is_phone(self.device_id.as_deref())
+    }
+
     /// Passes one capture's frames on, until its device is lost or a stop is requested.
     fn read(
         &self,
@@ -124,7 +131,7 @@ impl<R: Runtime> FanOut<R> {
         dropped: &mut Dropped,
         frame_count: &mut u64,
     ) {
-        let mut reading = Reading::new();
+        let mut reading = Reading::new(self.phone());
         while self.live.active.load(Ordering::SeqCst) {
             let on_frame = |frame: &AudioFrame| {
                 *frame_count += 1;

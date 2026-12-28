@@ -1,6 +1,7 @@
 import { create } from "zustand"
 import type { Store } from "@tauri-apps/plugin-store"
 import { openStore, saveOrReport } from "@/lib/saved-store"
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { flag, number, oneOf, text } from "@/lib/saved-value"
 import { invoke } from "@tauri-apps/api/core"
 import { DEFAULT_TRANSITION } from "@/types/transition"
@@ -52,6 +53,9 @@ export function clampWordSize(value: unknown): number {
 interface SettingsState {
   deepgramApiKey: string | null
   audioDeviceId: string | null
+  /** The computer's mic from before the phone was chosen, to go back to. The phone lasts
+   *  only while Hark is open, so this is what gets saved. */
+  micBeforePhone: string | null
   gain: number
   /** Sure verses and songs Hark hears join the schedule. Replaces the old
    *  `autoMode` key, which nothing read, so its saved `false` cannot turn
@@ -148,6 +152,7 @@ interface SettingsState {
 export const useSettingsStore = create<SettingsState>((set) => ({
   deepgramApiKey: null,
   audioDeviceId: null,
+  micBeforePhone: null,
   gain: 1.0,
   addHeardToSchedule: true,
   autoTake: false,
@@ -176,7 +181,12 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   summaryThemeId: "",
 
   setDeepgramApiKey: (deepgramApiKey) => set({ deepgramApiKey }),
-  setAudioDeviceId: (audioDeviceId) => set({ audioDeviceId }),
+  setAudioDeviceId: (audioDeviceId) =>
+    set((s) =>
+      audioDeviceId === PHONE_MIC && s.audioDeviceId !== PHONE_MIC
+        ? { audioDeviceId, micBeforePhone: s.audioDeviceId }
+        : { audioDeviceId },
+    ),
   setGain: (gain) => set({ gain }),
   setAddHeardToSchedule: (addHeardToSchedule) => set({ addHeardToSchedule }),
   setAutoTake: (autoTake) => set({ autoTake }),
@@ -391,8 +401,11 @@ export function flushSettings(): Promise<void> {
 function persistAll(state: SettingsState): Promise<void> {
   return saveOrReport("settings.json", "settings", async () => {
     const store = await getStore()
+    const audioDeviceId =
+      state.audioDeviceId === PHONE_MIC ? state.micBeforePhone : state.audioDeviceId
+    const saved = { ...state, audioDeviceId }
     for (const key of PERSISTED_KEYS) {
-      await store.set(key, state[key] as unknown)
+      await store.set(key, saved[key] as unknown)
     }
     if (retiredOnDisk) {
       for (const key of RETIRED_KEYS) await store.delete(key)

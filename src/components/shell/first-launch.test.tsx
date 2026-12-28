@@ -93,6 +93,7 @@ import { useBroadcastStore } from "@/stores/broadcast-store"
 import { useCloudStore } from "@/stores/cloud-store"
 import { useBibleStore } from "@/stores/bible-store"
 import { useDetectionStore } from "@/stores/detection-store"
+import { useRemoteStore } from "@/stores/remote-store"
 import { useSermonSummaryStore } from "@/stores/sermon-summary-store"
 import { useSettingsStore } from "@/stores/settings-store"
 import { useSongStore } from "@/stores/song-store"
@@ -303,6 +304,18 @@ describe("first launch setup", () => {
       "Mono · 48 kHz",
     )
     useAudioStore.setState({ devices: [] })
+  })
+
+  it("lists the preacher's phone only when one offers itself", () => {
+    toMic()
+    expect(host.textContent).not.toContain("Preacher's phone")
+    act(() => useRemoteStore.setState({ micReady: true }))
+    expect(host.textContent).toContain("Preacher's phone")
+    act(() => document.getElementById("mic-hark:phone")!.click())
+    expect(useSettingsStore.getState().audioDeviceId).toBe("hark:phone")
+    // Still listed while it is the mic, so losing it can be seen and changed.
+    act(() => useRemoteStore.setState({ micReady: false }))
+    expect(host.textContent).toContain("Preacher's phoneNot connected")
   })
 
   it("says on the mic step when the mics can't be listed", async () => {

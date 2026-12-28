@@ -32,7 +32,7 @@ impl CommandSink for MockSink {
 const KEY: &str = "0123456789abcdef0123456789abcdef";
 
 fn local_config(port: u16) -> HttpConfig {
-    HttpConfig { port, host: "127.0.0.1".into(), key: KEY.into(), search: None }
+    HttpConfig { port, host: "127.0.0.1".into(), key: KEY.into(), search: None, mic: None }
 }
 
 /// Answers every search with one song and remembers what it was asked.

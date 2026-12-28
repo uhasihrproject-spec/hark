@@ -51,6 +51,13 @@ const CODE_TRIES = 8
 const MAX_PICTURE = 768 * 1024
 // Event streams one Hark may have open, as many as its own phone server takes.
 const MAX_STREAMS = 128
+// A phone that is the microphone pings every 10 s. Nothing for this long and it is gone.
+const MIC_SILENT_MS = 30_000
+// Sound from that phone comes ten packets a second, each about 800 bytes. These cap what a
+// broken or unkind page can push at Hark. The bucket lets a phone catch up after a stall.
+const MIC_PACKET_MAX = 1024
+const MIC_PER_SECOND = 15
+const MIC_BURST = 150
 
 // The limits above, unless a test overrides them with `wrangler dev --var NAME:ms`.
 function tune(env: Env, name: string, fallback: number): number {
@@ -158,7 +165,8 @@ export default {
           "referrer-policy": "no-referrer",
           "x-content-type-options": "nosniff",
           "content-security-policy":
-            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+            // blob: is the phone microphone's sound code, which a browser only takes as a file.
+            "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; " +
             "img-src 'self' data: blob:; font-src data:; connect-src 'self'; " +
             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         },
@@ -170,6 +178,17 @@ export default {
     }
 
     if (path === "/host") {
+      const host = url.searchParams.get("host") ?? ""
+      if (!HOST_RE.test(host)) return json({ error: "bad_host" }, 400)
+      if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+        return json({ error: "upgrade_required" }, 426)
+      }
+      return room(env, host).fetch(req)
+    }
+
+    // A page can't put headers on a WebSocket, so the host is in the address and the key
+    // is the first message.
+    if (path === "/api/v1/mic") {
       const host = url.searchParams.get("host") ?? ""
       if (!HOST_RE.test(host)) return json({ error: "bad_host" }, 400)
       if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
@@ -346,6 +365,9 @@ export class CodeDirectory extends DurableObject<Env> {
 
 // ---------------------------------------------------------------- HostRoom
 
+// Why a phone microphone's socket was closed. The page reads these to say what happened.
+const MIC_CLOSE = { wrongKey: 4001, replaced: 4004, ended: 4005, silent: 4006, offline: 4010 }
+
 type Stream = { role: Role | null; send: (text: string) => void; close: () => void }
 
 // The latest picture of Hark's main screen. Only the newest is kept, in memory,
@@ -371,6 +393,10 @@ export class HostRoom extends DurableObject<Env> {
   private nextId = 1
   private pingTimer: ReturnType<typeof setInterval> | null = null
   private lastClients = ""
+  // The one phone that is the microphone, and the hash of its key.
+  private mic: { ws: WebSocket; keyHash: string } | null = null
+  // Whether Hark is listening to it now. Its sound is passed on only then.
+  private micOn = false
   private graceTimer: ReturnType<typeof setTimeout> | null = null
   // Hark said bye, or was gone for a day. This host id never comes back.
   private ended: boolean
@@ -391,6 +417,7 @@ export class HostRoom extends DurableObject<Env> {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url)
     if (url.pathname === "/host") return this.accept(req, url.searchParams.get("host") ?? "")
+    if (url.pathname === "/api/v1/mic") return this.acceptMic()
     this.hostId = req.headers.get("x-hark-host") ?? this.hostId
     if (url.pathname === "/pair") return this.pair(req)
     if (this.isGone()) return json({ error: "wrong_key" }, 401)
@@ -480,6 +507,7 @@ export class HostRoom extends DurableObject<Env> {
     for (const done of [...this.pending.values()]) done(null)
     this.pending.clear()
     this.lastClients = ""
+    this.setMicOn(false)
     // A blip keeps the phones. If Hark stays away, end their streams so they
     // don't sit on a status that still pings but will never change. Ended,
     // they retry, get hark_offline and say they can't reach Hark.
@@ -561,6 +589,7 @@ export class HostRoom extends DurableObject<Env> {
     // A new socket starts with no counts. Hark zeroes its own when a link
     // drops, and the old socket's left() won't clear this once it's replaced.
     this.lastClients = ""
+    this.setMicOn(false)
     if (this.graceTimer) clearTimeout(this.graceTimer)
     this.graceTimer = null
     const preacherHash = keyHashOf(msg.preacher_key_hash)
@@ -574,6 +603,7 @@ export class HostRoom extends DurableObject<Env> {
     this.preacherKeyHash = preacherHash
     ws.send(JSON.stringify({ type: "ready" }))
     this.sendClients()
+    if (this.mic) this.sendMic()
     return true
   }
 
@@ -612,6 +642,9 @@ export class HostRoom extends DurableObject<Env> {
         )
         break
       }
+      case "mic":
+        this.setMicOn(msg.on === true)
+        break
       case "ping":
         this.ws?.send(JSON.stringify({ type: "pong" }))
         break
@@ -823,6 +856,104 @@ export class HostRoom extends DurableObject<Env> {
     this.pingTimer = null
     for (const s of all) s.close()
     this.sendClients()
+    this.mic?.ws.close(MIC_CLOSE.ended, "ended")
+    this.dropMic(this.mic?.ws)
+  }
+
+  // ---- a phone as the microphone
+
+  // A phone offers to be the microphone. Its first message carries its key. After that Hark
+  // says when it listens, and only then does the phone's sound go through.
+  private acceptMic(): Response {
+    const [client, server] = Object.values(new WebSocketPair())
+    server.accept()
+    let hello = false
+    let closed = false
+    let heard = Date.now()
+    let left = MIC_BURST
+    let filled = heard
+    const silent = tune(this.env, "HARK_SILENT_MS", MIC_SILENT_MS)
+    const watch = setInterval(
+      () => {
+        if (Date.now() - heard < silent) return
+        this.dropMic(server)
+        clearInterval(watch)
+        server.close(MIC_CLOSE.silent, "silent")
+      },
+      Math.max(500, silent / 4),
+    )
+    server.addEventListener("message", async (ev) => {
+      heard = Date.now()
+      if (typeof ev.data !== "string") {
+        if (!this.micOn || this.mic?.ws !== server || !(ev.data instanceof ArrayBuffer)) return
+        left = Math.min(MIC_BURST, left + ((heard - filled) / 1000) * MIC_PER_SECOND)
+        filled = heard
+        if (left < 1 || ev.data.byteLength > MIC_PACKET_MAX) return
+        left -= 1
+        this.ws?.send(ev.data)
+        return
+      }
+      let msg: HarkMsg
+      try {
+        msg = JSON.parse(ev.data)
+      } catch {
+        return
+      }
+      if (!msg || typeof msg !== "object") return
+      if (hello) {
+        if (msg.type === "ping") server.send(JSON.stringify({ type: "pong" }))
+        return
+      }
+      hello = true
+      const keyHash = await sha256Hex(typeof msg.key === "string" ? msg.key : "")
+      if (closed) return
+      if (msg.type !== "hello" || this.isGone() || (this.ws && !this.keyRole(keyHash)))
+        return server.close(MIC_CLOSE.wrongKey, "wrong key")
+      if (!this.ws) return server.close(MIC_CLOSE.offline, "hark offline")
+      // One phone at a time, and the newest wins: a phone that lost its signal leaves its
+      // old socket behind and has to get back in.
+      const before = this.mic?.ws
+      this.mic = { ws: server, keyHash }
+      before?.close(MIC_CLOSE.replaced, "replaced")
+      server.send(JSON.stringify({ type: "mic", on: this.micOn }))
+      this.sendMic()
+    })
+    server.addEventListener("close", () => {
+      closed = true
+      clearInterval(watch)
+      this.dropMic(server)
+    })
+    server.addEventListener("error", () => server.close(1011, "error"))
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  // This phone is no longer the microphone. Does nothing if another has taken over.
+  private dropMic(ws: WebSocket | undefined) {
+    if (!ws || this.mic?.ws !== ws) return
+    this.mic = null
+    this.sendMic()
+  }
+
+  // Tell Hark whether a phone is there to be the microphone. Hark checks the key too.
+  private sendMic() {
+    this.ws?.send(
+      JSON.stringify(
+        this.mic
+          ? { type: "mic", ready: true, key_hash: this.mic.keyHash }
+          : { type: "mic", ready: false },
+      ),
+    )
+  }
+
+  // Hark started or stopped listening to the phone.
+  private setMicOn(on: boolean) {
+    if (on === this.micOn) return
+    this.micOn = on
+    try {
+      this.mic?.ws.send(JSON.stringify({ type: "mic", on }))
+    } catch {
+      // Closing. Its close event says so next.
+    }
   }
 
   // Tell Hark how many phones have a stream open, when the numbers change.

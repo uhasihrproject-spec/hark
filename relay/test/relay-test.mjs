@@ -1,4 +1,5 @@
-// Plays Hark and a phone against `wrangler dev --local`. Run: node relay-test.mjs [base]
+// Plays Hark and a phone against `wrangler dev --local`. Run: node relay-test.mjs [base] [--mic]
+// --mic runs only the phone microphone's checks.
 //
 // Start the relay with short limits so the waits fit in a minute (see README):
 //   npx wrangler dev --port 8830 --var HARK_SILENT_MS:12000 --var HARK_GONE_MS:8000 \
@@ -7,7 +8,7 @@
 // again only after the miss window (30 s here) has passed.
 import { createHash, randomBytes } from "node:crypto"
 
-const BASE = process.argv[2] ?? "http://127.0.0.1:8787"
+const BASE = process.argv.slice(2).find((a) => a.startsWith("http")) ?? "http://127.0.0.1:8787"
 const sha = (s) => createHash("sha256").update(s).digest("hex")
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 let failed = 0
@@ -27,10 +28,14 @@ const snap = (role, n) => ({ role, service: "Sunday", n })
 
 // ---- fake Hark
 const got = []
+const heard = []
 const waiters = []
 function connectHark(host, token, keyHash, preacherKeyHash) {
   const ws = new WebSocket(`${BASE.replace("http", "ws")}/host?host=${host}`)
+  ws.binaryType = "arraybuffer"
   ws.addEventListener("message", (e) => {
+    // Binary is a phone microphone's sound.
+    if (typeof e.data !== "string") return heard.push(Buffer.from(e.data))
     const m = JSON.parse(e.data)
     got.push(m)
     for (const w of [...waiters])
@@ -118,6 +123,7 @@ function askCode(ws, role, ms = 3000) {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error("no code reply")), ms)
     const on = (e) => {
+      if (typeof e.data !== "string") return
       const m = JSON.parse(e.data)
       if (m.type === "code" && m.id === id) {
         clearTimeout(t)
@@ -163,7 +169,124 @@ async function openEvents(role, key = KEY, host = H) {
   return { r, events, done, cancel: () => reader.cancel() }
 }
 
+// A phone that offers to be the microphone.
+function connectMic(host, key) {
+  const ws = new WebSocket(`${BASE.replace("http", "ws")}/api/v1/mic?host=${host}`)
+  const told = []
+  ws.addEventListener("open", () => ws.send(JSON.stringify({ type: "hello", key })))
+  ws.addEventListener("message", (e) => told.push(JSON.parse(e.data)))
+  const closed = new Promise((res) => ws.addEventListener("close", (e) => res(e.code)))
+  return { ws, told, closed }
+}
+
+async function micChecks() {
+  const host = randomBytes(16).toString("hex")
+  const token = randomBytes(32).toString("hex")
+  const from = (n) => got.slice(n).filter((m) => m.type === "mic")
+
+  let r = await fetch(`${BASE}/api/v1/mic?host=${host}`)
+  check("mic without a websocket -> 426", r.status === 426)
+  r = await fetch(`${BASE}/api/v1/mic?host=nope`)
+  check("mic with a bad host -> 400", r.status === 400)
+  check("mic with no Hark there -> closed 4010", (await connectMic(host, KEY).closed) === 4010)
+
+  const hark = connectHark(host, token, sha(KEY), sha(PKEY))
+  await hark.opened
+  hark.hello()
+  await sleep(300)
+  check("mic with a wrong key -> closed 4001", (await connectMic(host, "nope").closed) === 4001)
+
+  let mark = got.length
+  const phone = connectMic(host, PKEY)
+  await sleep(400)
+  check(
+    "a preacher phone offers itself -> Hark hears ready with its key's hash",
+    from(mark).length === 1 && from(mark)[0].ready === true && from(mark)[0].key_hash === sha(PKEY),
+    JSON.stringify(from(mark)),
+  )
+  check(
+    "... and the phone is told Hark isn't listening",
+    phone.told.length === 1 && phone.told[0].on === false,
+  )
+  heard.length = 0
+  phone.ws.send(new Uint8Array(808).fill(1))
+  await sleep(300)
+  check("sound sent before Hark listens goes nowhere", heard.length === 0)
+
+  hark.ws.send(JSON.stringify({ type: "mic", on: true }))
+  await sleep(300)
+  check("Hark listens -> the phone is told", phone.told.at(-1).on === true)
+  phone.ws.send(new Uint8Array(808).fill(7))
+  await sleep(300)
+  check(
+    "its sound reaches Hark as it was sent",
+    heard.length === 1 && heard[0].length === 808 && heard[0][5] === 7,
+  )
+  phone.ws.send(new Uint8Array(5000))
+  await sleep(200)
+  check("a packet over the limit is dropped", heard.length === 1)
+  for (let i = 0; i < 600; i++) phone.ws.send(new Uint8Array(808))
+  await sleep(700)
+  check(
+    "a flood is cut to the burst",
+    heard.length > 100 && heard.length < 200,
+    String(heard.length),
+  )
+  phone.ws.send('{"type":"ping"}')
+  await sleep(200)
+  check("a phone's ping -> pong", phone.told.at(-1).type === "pong")
+
+  mark = got.length
+  const second = connectMic(host, PKEY)
+  check("a second phone takes over -> the first is closed 4004", (await phone.closed) === 4004)
+  await sleep(300)
+  check(
+    "... Hark still has a phone, and the new one is told to send",
+    from(mark).length > 0 && from(mark).every((m) => m.ready) && second.told[0].on === true,
+    JSON.stringify(from(mark)),
+  )
+
+  // Hark's link drops and comes back within the grace period.
+  hark.ws.close()
+  await sleep(500)
+  check("Hark's link drops -> the phone is told to stop", second.told.at(-1).on === false)
+  mark = got.length
+  const back = connectHark(host, token, sha(KEY), sha(PKEY))
+  await back.opened
+  back.hello()
+  await sleep(400)
+  check("Hark comes back -> it hears the phone is still there", from(mark)[0]?.ready === true)
+
+  mark = got.length
+  second.ws.close()
+  await sleep(400)
+  check("the phone leaves -> Hark hears it", from(mark).at(-1)?.ready === false)
+
+  const third = connectMic(host, KEY)
+  await sleep(300)
+  back.ws.send(
+    JSON.stringify({ type: "key", key_hash: sha("new"), preacher_key_hash: sha("newp") }),
+  )
+  check("Disconnect all ends the microphone too", (await third.closed) === 4005)
+  check("... and its old key no longer works", (await connectMic(host, KEY).closed) === 4001)
+
+  const silent = connectMic(host, "new")
+  const t0 = Date.now()
+  const code = await silent.closed
+  check(
+    "a phone that says nothing is dropped",
+    code === 4006 && Date.now() - t0 > 5000,
+    `${code} after ${Date.now() - t0} ms`,
+  )
+  const last = connectMic(host, "new")
+  await sleep(300)
+  back.ws.send('{"type":"bye"}')
+  check("bye ends the microphone", (await last.closed) === 4005)
+  await back.closed
+}
+
 async function main() {
+  if (process.argv.includes("--mic")) return micChecks()
   // page and health
   const page = await fetch(BASE + "/")
   check(
@@ -943,6 +1066,8 @@ async function main() {
     h8.ws.send('{"type":"bye"}')
     await h8.closed
   }
+
+  await micChecks()
 
   // Last: the directory-wide budget. It uses up every phone's tries for the miss window.
   const H7 = randomBytes(16).toString("hex")

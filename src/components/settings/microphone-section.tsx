@@ -12,6 +12,8 @@ import { Slider } from "@/components/ui/slider"
 import { micTest, switchToDefaultMic, useMicCheck, useMicTest } from "@/engine/mic"
 import { all } from "@/engine/tauri"
 import { litBars } from "@/lib/level"
+import { openSettings } from "@/lib/settings-dialog"
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { DEFAULT, systemDefault, useMicChoices } from "@/lib/mic-choices"
 import { cn } from "@/lib/utils"
 import { useAudioStore } from "@/stores/audio-store"
@@ -40,6 +42,7 @@ function MicCard() {
       <div className="flex flex-col gap-2">
         <FieldLabel htmlFor="mic-device">Hark listens to</FieldLabel>
         <DeviceSelect id="mic-device" />
+        <PhoneHint />
       </div>
       <MicMeter />
       <div className="-mt-2 flex flex-col">
@@ -70,6 +73,7 @@ function MicCard() {
 /** Shown while the mic Hark was using has gone away. */
 function FixMic() {
   const fallback = systemDefault(useAudioStore((s) => s.devices))
+  const phone = useSettingsStore((s) => s.audioDeviceId) === PHONE_MIC
 
   return (
     <>
@@ -78,11 +82,18 @@ function FixMic() {
         className="flex items-center gap-2.5 rounded-tile bg-warning/12 px-4 py-3 text-sm font-semibold text-text"
       >
         <TriangleAlertIcon className="size-5 shrink-0 text-warning" aria-hidden />
-        Mic disconnected. Hark can't hear the sermon.
+        {phone ? "Phone" : "Mic"} disconnected. Hark can't hear the sermon.
       </p>
       <Card>
         <ol className="flex flex-col">
-          <Step n={1} title="Check the mic's power and cable" />
+          <Step
+            n={1}
+            title={
+              phone
+                ? "Open Hark's page on the phone again and keep it open"
+                : "Check the mic's power and cable"
+            }
+          />
           <Step n={2} title="Choose a working mic">
             <DeviceSelect id="fix-mic-device" aria-label="Mic" />
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -145,9 +156,39 @@ function Step({
   )
 }
 
+/** How the preacher's phone becomes the mic, for whichever step comes next. */
+function PhoneHint() {
+  const { phoneReady, value } = useMicChoices()
+  const chosen = value === PHONE_MIC
+  return (
+    <p className="text-compact text-text-2">
+      {phoneReady ? (
+        chosen ? (
+          "The phone sends sound only while Hark listens. Its page must stay open."
+        ) : (
+          "A phone is ready. Choose Preacher's phone to listen to it."
+        )
+      ) : (
+        <>
+          {chosen ? "Hark can't reach the phone. " : "The preacher's phone can be the mic too. "}
+          Connect it in{" "}
+          <button
+            type="button"
+            onClick={() => openSettings("remote")}
+            className="cursor-pointer rounded-sm underline underline-offset-3 outline-none hover:text-text focus-visible:shadow-focus"
+          >
+            Remote control
+          </button>
+          , then press Use this phone as the microphone on it.
+        </>
+      )}
+    </p>
+  )
+}
+
 /** The mic choice. A saved mic that is no longer plugged in shows as not found. */
 export function DeviceSelect(props: { id: string; "aria-label"?: string }) {
-  const { devices, lost, fallback, missing, value, choose } = useMicChoices()
+  const { devices, lost, fallback, missing, phoneReady, value, choose } = useMicChoices()
 
   return (
     <Select value={value} onValueChange={choose}>
@@ -165,6 +206,9 @@ export function DeviceSelect(props: { id: string; "aria-label"?: string }) {
             {d.name}
           </SelectItem>
         ))}
+        <SelectItem value={PHONE_MIC} disabled={!phoneReady}>
+          Preacher's phone{phoneReady ? "" : " · not connected"}
+        </SelectItem>
         {missing !== null && (
           <SelectItem value={missing} disabled>
             {missing} · not found

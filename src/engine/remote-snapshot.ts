@@ -1,3 +1,4 @@
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { computeNextTarget, useStageStore } from "@/lib/stage-sync"
 import { oneLine, slideWords, wordsOf } from "@/lib/stage-text"
 import {
@@ -84,6 +85,8 @@ export interface RemoteSnapshot {
   outcomes?: RemoteOutcome[]
   /** Sermon on the computer. Only the operator phone reads it. */
   sermon?: RemoteSermon
+  /** Whether the mic is the phone. A phone page from before this offers nothing. */
+  mic: "chosen" | "other"
 }
 
 /** A phone's command by its id: ran (`why` null) or refused and why. */
@@ -423,6 +426,7 @@ export function snapshot(): RemoteSnapshot {
     live_verse: b.program?.reference ?? null,
     queue_length: s.items.length,
     sermon: currentSermon(),
+    mic: settings.audioDeviceId === PHONE_MIC ? "chosen" : "other",
     confidence_threshold: settings.confidenceThreshold,
     ...(outcomes.length > 0 && { outcomes }),
   }
