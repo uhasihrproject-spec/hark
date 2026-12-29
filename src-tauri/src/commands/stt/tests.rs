@@ -497,6 +497,22 @@ fn hark_changes_to_the_bible_it_hears_being_read_and_offers_the_verse_again() {
 }
 
 #[test]
+fn a_slow_reading_heard_a_few_words_at_a_time_changes_the_bible_too() {
+    let hark = Hark::new();
+    let _library = open_two_bibles(&hark);
+    let changed = hark.listen("translation_command");
+    let (live, _audio) = listening(&hark, 64);
+    let mut reader = Reader::default();
+    read_out(&hark, &live, &mut reader, &WEB_READ[..1]);
+    let words: Vec<&str> = WEB_READ[1..].iter().flat_map(|said| said.split(' ')).collect();
+    let few: Vec<String> = words.chunks(3).map(|few| few.join(" ")).collect();
+    read_out(&hark, &live, &mut reader, &few.iter().map(String::as_str).collect::<Vec<_>>());
+    let changed = changed.so_far();
+    assert_eq!(changed.len(), 1, "{changed:?}");
+    assert_eq!(changed[0]["data"]["abbreviation"], "WEB");
+}
+
+#[test]
 fn a_bible_put_back_by_hand_stays_for_the_session() {
     let hark = Hark::new();
     let _library = open_two_bibles(&hark);

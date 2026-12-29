@@ -1688,13 +1688,10 @@ fn sample_verses_reworded() -> Vec<(i32, String)> {
 #[test]
 fn a_reading_goes_on_in_another_bible_from_the_same_place() {
     let mut rm = ReadingMode::new();
-    assert_eq!(rm.around(), None);
     assert!(rm.start(1, 44, "Acts", 15, 28, sample_verses()));
-    assert_eq!(rm.around(), Some(28..=30));
     rm.check_transcript("it seemed good to the Holy Ghost and to us to lay upon you no greater burden than these necessary things");
     let went_on = rm.check_transcript("that ye abstain from meats offered to idols and from blood and from things strangled");
     assert_eq!(went_on.map(|verse| (verse.verse, verse.reworded)), Some((29, false)));
-    assert_eq!(rm.around(), Some(28..=31));
 
     assert!(rm.reword(2, sample_verses_reworded()));
     assert_eq!((rm.translation_id(), rm.current_verse()), (2, Some(29)));

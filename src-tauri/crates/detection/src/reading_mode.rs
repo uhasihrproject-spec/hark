@@ -5,7 +5,6 @@ mod song_calls;
 mod stems;
 
 use std::collections::HashMap;
-use std::ops::RangeInclusive;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -327,17 +326,6 @@ impl ReadingMode {
     /// Whether what was last heard was the passage itself, and not preaching on it.
     fn reading_on(&self) -> bool {
         self.active && !self.preaching && self.stale < STALE_FRAGMENTS
-    }
-
-    /// The verse numbers around the one being read, or `None` while nothing is. The last clause
-    /// can finish one verse and begin another.
-    pub fn around(&self) -> Option<RangeInclusive<i32>> {
-        if !self.reading_on() || self.lost {
-            return None;
-        }
-        let number = |index: usize| self.verses.get(index).map(|verse| verse.verse_number);
-        let last = (self.current_index + 2).min(self.verses.len().checked_sub(1)?);
-        Some(number(self.current_index.saturating_sub(1))?..=number(last)?)
     }
 
     /// The translation the loaded chapter is in.
