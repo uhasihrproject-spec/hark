@@ -25,6 +25,8 @@ struct Open {
 pub(super) struct Reader {
     ear: BibleEar,
     open: Option<Open>,
+    /// The book, chapter and verse reading mode was at last.
+    place: Option<(i32, i32, i32)>,
     in_use: Option<i64>,
     /// The Bible Hark changed to.
     chosen: Option<i64>,
@@ -49,11 +51,16 @@ impl Reader {
             return;
         }
         let rm = app.state::<Mutex<ReadingMode>>();
-        let (place, around) = {
+        let (place, verse) = {
             let rm = lock_or_recover(&rm);
-            let Some(around) = rm.around() else { return };
-            ((rm.current_book(), rm.current_chapter()), around)
+            let Some(verse) = rm.current_verse().filter(|_| !rm.is_lost()) else { return };
+            ((rm.current_book(), rm.current_chapter()), verse)
         };
+        // Between its moves the ear keeps the place itself.
+        let at = (place.0, place.1, verse);
+        if self.place.replace(at) != Some(at) {
+            self.ear.go_to(verse);
+        }
         if !self.open.as_ref().is_some_and(|open| open.place == place && open.in_use == in_use) {
             let Some(db) = db else { return };
             match open_chapter(&db, place, in_use) {
@@ -65,16 +72,11 @@ impl Reader {
             return;
         };
 
-        let texts: Vec<(i64, String)> = open
+        let bibles: Vec<_> = open
             .bibles
             .iter()
-            .map(|(id, verses)| {
-                let near = verses.iter().filter(|(verse, _)| around.contains(verse));
-                (*id, near.map(|(_, text)| text.as_str()).collect::<Vec<_>>().join(" "))
-            })
+            .map(|(id, verses)| Wording { translation_id: *id, verses })
             .collect();
-        let bibles: Vec<_> =
-            texts.iter().map(|(id, text)| Wording { translation_id: *id, text }).collect();
         let Some(read) = self.ear.hear(said, &bibles, in_use) else { return };
         if !change_to_the_one_read(app, live, in_use, read) {
             return;

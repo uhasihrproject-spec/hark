@@ -30,10 +30,22 @@ const LEAD_SHARE: f32 = 0.08;
 /// What a clause still counts for once the next is read, so a change of Bible is noticed.
 const FADE: f32 = 0.85;
 
-/// The verses around the one being read, in one Bible.
+/// The chapter being read, in one Bible: each verse's number and words.
 pub struct Wording<'a> {
     pub translation_id: i64,
-    pub text: &'a str,
+    pub verses: &'a [(i32, String)],
+}
+
+impl Wording<'_> {
+    /// The words a clause can be from when verse `at` was being read, each with its verse. The
+    /// last clause may have finished one verse and begun another.
+    fn near(&self, at: i32) -> (Vec<String>, Vec<i32>) {
+        self.verses
+            .iter()
+            .filter(|(verse, _)| (at - 1..=at + 2).contains(verse))
+            .flat_map(|(verse, text)| words(text).into_iter().map(move |word| (word, *verse)))
+            .unzip()
+    }
 }
 
 struct Tally {
@@ -53,6 +65,9 @@ pub struct BibleEar {
     read: f32,
     /// A clause too short to weigh, waiting for the next.
     short: Vec<String>,
+    /// The verse being read. It moves on with the words matched, since a slow reader's few words
+    /// at a time can leave `ReadingMode` behind.
+    at: i32,
 }
 
 impl BibleEar {
@@ -65,6 +80,11 @@ impl BibleEar {
         self.tallies.clear();
         self.read = 0.0;
         self.short.clear();
+    }
+
+    /// The reading is at this verse of its chapter now.
+    pub fn go_to(&mut self, verse: i32) {
+        self.at = verse;
     }
 
     /// Take in a clause and return the Bible it settles on, when that isn't `in_use`.
@@ -84,17 +104,23 @@ impl BibleEar {
 
     /// Add a clause to the count. Returns `false`, with nothing added, when it isn't the passage.
     fn weigh(&mut self, said: &[String], bibles: &[Wording<'_>]) -> bool {
-        let fits: Vec<(i64, Fit)> = bibles
-            .iter()
-            .map(|bible| (bible.translation_id, fit(said, &words(bible.text))))
-            .collect();
-        let Some(best) = fits.iter().map(|(_, fit)| fit).max_by_key(|fit| fit.matched) else {
+        let mut fits = Vec::with_capacity(bibles.len());
+        let mut ends = Vec::with_capacity(bibles.len());
+        for bible in bibles {
+            let (text, verses) = bible.near(self.at);
+            let fit = fit(said, &text);
+            ends.push(verses.get(fit.end).copied());
+            fits.push((bible.translation_id, fit));
+        }
+        let Some(((_, best), end)) = fits.iter().zip(ends).max_by_key(|((_, fit), _)| fit.matched)
+        else {
             return false;
         };
         #[expect(clippy::cast_precision_loss, reason = "a clause has few words")]
         let reading = best.matched >= LEAST_READ
             && best.matched as f32 >= READ_SHARE * best.span as f32;
         if reading {
+            self.at = end.unwrap_or(self.at);
             self.add(best.span, said.len(), &fits);
         }
         reading
@@ -150,6 +176,8 @@ struct Fit {
     matched: usize,
     /// Words of the clause from the first that matched to the last.
     span: usize,
+    /// Where in the text the last match is.
+    end: usize,
 }
 
 /// The longest run of `said` that `text` has in the same order, with gaps.
@@ -168,12 +196,13 @@ fn fit(said: &[String], text: &[String]) -> Fit {
     }
     let matched = usize::from(long[0]);
     let mut has = vec![false; said.len()];
-    let (mut first, mut last) = (None, 0);
+    let (mut first, mut last, mut end) = (None, 0, 0);
     let (mut i, mut j) = (0, 0);
     while i < said.len() && j < text.len() {
         if said[i] == text[j] {
             first.get_or_insert(i);
             last = i;
+            end = j;
             has[i] = true;
             i += 1;
             j += 1;
@@ -183,7 +212,7 @@ fn fit(said: &[String], text: &[String]) -> Fit {
             j += 1;
         }
     }
-    Fit { has, matched, span: first.map_or(0, |first| last + 1 - first) }
+    Fit { has, matched, span: first.map_or(0, |first| last + 1 - first), end }
 }
 
 /// Two words in an old Bible that are one today, and one when heard.
@@ -228,21 +257,37 @@ fn single_words(text: &str) -> impl Iterator<Item = String> + '_ {
 mod tests {
     use super::*;
 
-    const KJV: &str = "For God sent not his Son into the world to condemn the world; but that the \
-        world through him might be saved. He that believeth on him is not condemned: but he that \
-        believeth not is condemned already, because he hath not believed in the name of the only \
-        begotten Son of God.";
-    const WEB: &str = "For God didn\u{2019}t send his Son into the world to judge the world, but \
-        that the world should be saved through him. He who believes in him is not judged. He who \
-        doesn\u{2019}t believe has been judged already, because he has not believed in the name of \
-        the one and only Son of God.";
+    /// A line for each verse, numbered from 1, so a reading goes past the verses it starts near.
+    const KJV: &str = "For God sent not his Son into the world to condemn the world;
+        but that the world through him might be saved.
+        He that believeth on him is not condemned:
+        but he that believeth not is condemned already,
+        because he hath not believed in the name of the only begotten Son of God.";
+    const WEB: &str = "For God didn\u{2019}t send his Son into the world to judge the world,
+        but that the world should be saved through him.
+        He who believes in him is not judged.
+        He who doesn\u{2019}t believe has been judged already,
+        because he has not believed in the name of the one and only Son of God.";
 
-    const BIBLES: [Wording<'static>; 2] =
-        [Wording { translation_id: 1, text: KJV }, Wording { translation_id: 2, text: WEB }];
+    fn verses(chapter: &str) -> Vec<(i32, String)> {
+        (1..).zip(chapter.lines().map(String::from)).collect()
+    }
+
+    /// An ear for a reading that starts at the first verse.
+    fn new_ear() -> BibleEar {
+        let mut ear = BibleEar::new();
+        ear.go_to(1);
+        ear
+    }
 
     /// What each clause settles on.
     fn hear(ear: &mut BibleEar, clauses: &[&str], in_use: i64) -> Vec<Option<i64>> {
-        clauses.iter().map(|said| ear.hear(said, &BIBLES, in_use)).collect()
+        let (kjv, web) = (verses(KJV), verses(WEB));
+        let bibles = [
+            Wording { translation_id: 1, verses: &kjv },
+            Wording { translation_id: 2, verses: &web },
+        ];
+        clauses.iter().map(|said| ear.hear(said, &bibles, in_use)).collect()
     }
 
     const READ_WEB: [&str; 3] = [
@@ -253,25 +298,26 @@ mod tests {
 
     #[test]
     fn the_words_only_one_bible_has_say_which_is_read() {
-        let settled = hear(&mut BibleEar::new(), &READ_WEB, 1);
+        let settled = hear(&mut new_ear(), &READ_WEB, 1);
         assert_eq!(settled, [None, Some(2), Some(2)], "the first clause is too few words");
-        assert_eq!(hear(&mut BibleEar::new(), &READ_WEB, 2), [None; 3], "it is in use already");
+        assert_eq!(hear(&mut new_ear(), &READ_WEB, 2), [None; 3], "it is in use already");
     }
 
     #[test]
     fn a_slow_reading_heard_a_few_words_at_a_time_settles_as_soon() {
-        let mut ear = BibleEar::new();
+        let mut ear = new_ear();
         let few: Vec<String> = READ_WEB
             .iter()
             .flat_map(|said| words(said).chunks(4).map(|few| few.join(" ")).collect::<Vec<_>>())
             .collect();
-        let settled = few.iter().position(|said| ear.hear(said, &BIBLES, 1) == Some(2));
+        let few: Vec<&str> = few.iter().map(String::as_str).collect();
+        let settled = hear(&mut ear, &few, 1).iter().position(|settled| *settled == Some(2));
         assert!(settled.is_some_and(|at| at < 10), "{settled:?}");
     }
 
     #[test]
     fn a_short_aside_does_not_spoil_the_reading_after_it() {
-        let mut ear = BibleEar::new();
+        let mut ear = new_ear();
         hear(&mut ear, &READ_WEB[..1], 1);
         assert_eq!(hear(&mut ear, &["hallelujah somebody", READ_WEB[1]], 1), [None, Some(2)]);
     }
@@ -289,14 +335,14 @@ mod tests {
             "so god he did not send his own son down here just to judge all of us people in this world",
             "that the world his son into the world the world because he not believed in the name of the son of god",
         ] {
-            assert_eq!(hear(&mut BibleEar::new(), &[said; 4], 1), [None; 4], "{said}");
+            assert_eq!(hear(&mut new_ear(), &[said; 4], 1), [None; 4], "{said}");
         }
     }
 
     #[test]
     fn a_bible_that_is_not_here_is_not_taken_for_its_nearest() {
         // The KJV's words, some of them brought up to date as neither Bible has them.
-        let mut ear = BibleEar::new();
+        let mut ear = new_ear();
         let clauses = [
             "for god did not send his son into the world to condemn the world",
             "but that the world through him might be saved he who believes in him is not condemned",
@@ -309,11 +355,12 @@ mod tests {
 
     #[test]
     fn it_starts_afresh_when_told_to_or_when_the_bibles_change() {
-        let mut ear = BibleEar::new();
+        let mut ear = new_ear();
         hear(&mut ear, &READ_WEB[..1], 1);
         ear.forget();
         assert_eq!(hear(&mut ear, &READ_WEB[1..2], 1), [None]);
-        let only_web = [Wording { translation_id: 2, text: WEB }];
+        let web = verses(WEB);
+        let only_web = [Wording { translation_id: 2, verses: &web }];
         assert_eq!(ear.hear(READ_WEB[2], &only_web, 1), None);
         assert_eq!(hear(&mut ear, &READ_WEB[2..], 1), [None]);
     }
