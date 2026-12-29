@@ -8,6 +8,9 @@
 
 /// Words of a clause that must be the passage's for it to count as reading.
 const LEAST_READ: usize = 5;
+/// Words a clause needs to be weighed by itself. A slow reader is heard a few words at a time, so
+/// a shorter one waits for the next.
+const WHOLE_CLAUSE: usize = 8;
 /// Share of the words between the first and the last that match which must match too. Someone
 /// telling the verse in their own words doesn't reach it.
 const READ_SHARE: f32 = 0.7;
@@ -48,6 +51,8 @@ pub struct BibleEar {
     tallies: Vec<Tally>,
     /// Words read, whichever Bible has them.
     read: f32,
+    /// A clause too short to weigh, waiting for the next.
+    short: Vec<String>,
 }
 
 impl BibleEar {
@@ -59,24 +64,40 @@ impl BibleEar {
     pub fn forget(&mut self) {
         self.tallies.clear();
         self.read = 0.0;
+        self.short.clear();
     }
 
     /// Take in a clause and return the Bible it settles on, when that isn't `in_use`.
     pub fn hear(&mut self, said: &str, bibles: &[Wording<'_>], in_use: i64) -> Option<i64> {
         let said = words(said);
+        let mut joined = std::mem::take(&mut self.short);
+        let waited = !joined.is_empty();
+        joined.extend_from_slice(&said);
+        if joined.len() < WHOLE_CLAUSE {
+            self.short = joined;
+            return None;
+        }
+        // Talk just before the reading went on would spoil it, so then it counts by itself.
+        let reading = self.weigh(&joined, bibles) || (waited && self.weigh(&said, bibles));
+        if reading { self.settled(in_use) } else { None }
+    }
+
+    /// Add a clause to the count. Returns `false`, with nothing added, when it isn't the passage.
+    fn weigh(&mut self, said: &[String], bibles: &[Wording<'_>]) -> bool {
         let fits: Vec<(i64, Fit)> = bibles
             .iter()
-            .map(|bible| (bible.translation_id, fit(&said, &words(bible.text))))
+            .map(|bible| (bible.translation_id, fit(said, &words(bible.text))))
             .collect();
-        let best = fits.iter().map(|(_, fit)| fit).max_by_key(|fit| fit.matched)?;
+        let Some(best) = fits.iter().map(|(_, fit)| fit).max_by_key(|fit| fit.matched) else {
+            return false;
+        };
         #[expect(clippy::cast_precision_loss, reason = "a clause has few words")]
         let reading = best.matched >= LEAST_READ
             && best.matched as f32 >= READ_SHARE * best.span as f32;
-        if !reading {
-            return None;
+        if reading {
+            self.add(best.span, said.len(), &fits);
         }
-        self.add(best.span, said.len(), &fits);
-        self.settled(in_use)
+        reading
     }
 
     #[expect(clippy::cast_precision_loss, reason = "a clause has few words")]
@@ -165,8 +186,32 @@ fn fit(said: &[String], text: &[String]) -> Fit {
     Fit { has, matched, span: first.map_or(0, |first| last + 1 - first) }
 }
 
-/// The words of `text` as they sound: no case, no punctuation, British and American alike.
+/// Two words in an old Bible that are one today, and one when heard.
+const PAIRS: [(&str, &[&str]); 5] = [
+    ("any", &["thing", "one", "more"]),
+    ("every", &["thing", "one"]),
+    ("some", &["thing", "one"]),
+    ("for", &["ever", "evermore"]),
+    ("to", &["day", "morrow", "night"]),
+];
+
+/// The words of `text` as they sound: no case, no punctuation, British and American alike, and
+/// "any thing" the same as "anything".
 fn words(text: &str) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    for word in single_words(text) {
+        let joins = |last: &&mut String| {
+            PAIRS.iter().any(|(first, rest)| *first == last.as_str() && rest.contains(&word.as_str()))
+        };
+        match words.last_mut().filter(joins) {
+            Some(last) => last.push_str(&word),
+            None => words.push(word),
+        }
+    }
+    words
+}
+
+fn single_words(text: &str) -> impl Iterator<Item = String> + '_ {
     text.split(|ch: char| !ch.is_alphanumeric() && ch != '\'' && ch != '’')
         .map(|word| {
             let word: String =
@@ -177,7 +222,6 @@ fn words(text: &str) -> Vec<String> {
             }
         })
         .filter(|word| !word.is_empty())
-        .collect()
 }
 
 #[cfg(test)]
@@ -212,6 +256,30 @@ mod tests {
         let settled = hear(&mut BibleEar::new(), &READ_WEB, 1);
         assert_eq!(settled, [None, Some(2), Some(2)], "the first clause is too few words");
         assert_eq!(hear(&mut BibleEar::new(), &READ_WEB, 2), [None; 3], "it is in use already");
+    }
+
+    #[test]
+    fn a_slow_reading_heard_a_few_words_at_a_time_settles_as_soon() {
+        let mut ear = BibleEar::new();
+        let few: Vec<String> = READ_WEB
+            .iter()
+            .flat_map(|said| words(said).chunks(4).map(|few| few.join(" ")).collect::<Vec<_>>())
+            .collect();
+        let settled = few.iter().position(|said| ear.hear(said, &BIBLES, 1) == Some(2));
+        assert!(settled.is_some_and(|at| at < 10), "{settled:?}");
+    }
+
+    #[test]
+    fn a_short_aside_does_not_spoil_the_reading_after_it() {
+        let mut ear = BibleEar::new();
+        hear(&mut ear, &READ_WEB[..1], 1);
+        assert_eq!(hear(&mut ear, &["hallelujah somebody", READ_WEB[1]], 1), [None, Some(2)]);
+    }
+
+    #[test]
+    fn two_words_in_an_old_bible_are_one_as_they_are_heard() {
+        assert_eq!(words("not any thing made, for ever, to day"), words("not anything made forever today"));
+        assert_eq!(words("for God gave to every man"), ["for", "god", "gave", "to", "every", "man"]);
     }
 
     #[test]
