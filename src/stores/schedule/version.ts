@@ -64,17 +64,22 @@ export function passageOn(side: VersionSide): ScriptureScheduleItem | null {
   return (side === "screen" ? programShowsItem(bs, item) : hasPreview(bs)) ? item : null
 }
 
+/** The last Bible picked for each side. An older pick still being read is dropped. */
+const picks: Record<VersionSide, number> = { preview: 0, screen: 0 }
+
 /**
  * Show the passage in Preview, or the one on screen, in another Bible. It
  * stays at the same verse, and its schedule row changes with it. A blank
  * screen stays blank, a Bible without every verse of it changes nothing, and
- * anything done to that side while the words are read wins.
+ * anything done to that side while the words are read wins. Picking the Bible
+ * it is in already keeps it there.
  */
 export async function switchVersion(side: VersionSide, translationId: number): Promise<void> {
+  const pick = ++picks[side]
   const item = passageOn(side)
   if (!item || item.verses.every((v) => v.translation_id === translationId)) return
   const ticket = side === "screen" ? screenTicket() : previewTicket()
-  const still = () => ticket() && passageOn(side) === item
+  const still = () => pick === picks[side] && ticket() && passageOn(side) === item
   const name = knownTranslationAbbrev(translationId) ?? "that Bible"
   const kept = `${side === "screen" ? "The screen" : "Preview"} didn't change.`
   const { book_number, chapter } = item.verses[0]!
