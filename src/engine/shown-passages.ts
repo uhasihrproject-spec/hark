@@ -10,8 +10,15 @@ const KEEP = 200
  */
 export function startShownPassages(): () => void {
   return useScheduleStore.subscribe(({ liveItem }, prev) => {
-    if (liveItem === prev.liveItem || liveItem?.kind !== "scripture") return
-    const passage = { verses: liveItem.verses, at: Date.now() }
-    useSermonNotesStore.setState((s) => ({ shown: [...s.shown, passage].slice(-KEEP) }))
+    if (liveItem === prev.liveItem) return
+    const now = Date.now()
+    const { shown } = useSermonNotesStore.getState()
+    const last = shown.at(-1)
+    const left = last && !last.until ? [...shown.slice(0, -1), { ...last, until: now }] : shown
+    const next =
+      liveItem?.kind === "scripture"
+        ? [...left, { verses: liveItem.verses, at: now }].slice(-KEEP)
+        : left
+    if (next !== shown) useSermonNotesStore.setState({ shown: next })
   })
 }
