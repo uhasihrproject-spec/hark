@@ -26,6 +26,7 @@ import { HEARD_MS, SETTLE_MS, island, type Heard } from "@/engine/island"
 import { useBroadcastStore } from "@/stores/broadcast-store"
 import { useOutputStore } from "@/stores/output-store"
 import { hydratePresentations, usePresentationStore } from "@/stores/presentation-store"
+import { useSettingsStore } from "@/stores/settings-store"
 import type { TextElement } from "@/types/presentation"
 import { SlidesStudio } from "./slides-studio"
 import { studioUi } from "./studio-ui"
@@ -99,6 +100,7 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
   usePresentationStore.setState({ isEditorOpen: false, draft: null })
+  useSettingsStore.setState({ hotkeys: {} })
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -285,6 +287,39 @@ describe("what was heard while a slide is edited", () => {
     expect(item.show).not.toHaveBeenCalled()
     box.remove()
     expect(press(canvas(), "Enter", { shiftKey: true }).defaultPrevented).toBe(true)
+    expect(item.show).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ["the Show key", "Enter", { shiftKey: true }],
+    ["a key the church picked", "j", { code: "KeyJ" }],
+  ])("shows nothing on %s while the slides play over the bar", (_, key, mods) => {
+    if (key === "j") useSettingsStore.setState({ hotkeys: { showHeard: "KeyJ" } })
+    const item = heard()
+    hear(item)
+    act(() => useBroadcastStore.getState().toggleBlack())
+    click(button("Preview"))
+    const player = document.activeElement!
+    expect(player.closest('[role="dialog"]')).not.toBeNull()
+    press(player, key, mods)
+    press(canvas(), key, mods)
+    expect(item.show).not.toHaveBeenCalled()
+    expect(useBroadcastStore.getState().program).toBeNull()
+    press(player, "Escape")
+    press(canvas(), key, mods)
+    expect(item.show).toHaveBeenCalledOnce()
+  })
+
+  it("shows nothing on the Show key while another dialog covers it", () => {
+    const item = heard()
+    hear(item)
+    const over = document.body.appendChild(document.createElement("div"))
+    over.setAttribute("role", "alertdialog")
+    over.dataset.state = "open"
+    press(canvas(), "Enter", { shiftKey: true })
+    expect(item.show).not.toHaveBeenCalled()
+    over.remove()
+    press(canvas(), "Enter", { shiftKey: true })
     expect(item.show).toHaveBeenCalledOnce()
   })
 
