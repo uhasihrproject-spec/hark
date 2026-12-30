@@ -381,7 +381,8 @@ impl<'a> Decoder<'a> {
         params.set_no_timestamps(true);
         // No initial prompt: a book list plus the last words cost 300 to 450 ms per chunk on
         // tiny.en, did not change the JFK words, and the tail alone made it mishear.
-        // 512 encoder steps give a 5.2 s chunk over 5 s of headroom without encoding a 30 s window.
+        // 512 encoder steps are 10.2 s: a 5.2 s chunk with room to spare, or the 10 s of waiting
+        // speech `WorkQueue::next` joins, without encoding a 30 s window.
         // On turbo q8 it read the same words as full context and ran about 3.5x faster.
         params.set_audio_ctx(context.n_audio_ctx().min(512));
         Self {
