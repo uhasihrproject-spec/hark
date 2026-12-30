@@ -96,8 +96,8 @@ export function wordsOf(verses: Pick<Verse, "verse" | "text">[]): string | null 
  * still under copyright, or one Hark doesn't know, are never in here.
  */
 export function noteRows(from: {
-  /** What went on screen and when, oldest first. */
-  shown: { verses: Verse[]; at: number }[]
+  /** What went on screen, when, and until when, oldest first. */
+  shown: { verses: Verse[]; at: number; until?: number }[]
   planned: Verse[][]
   heard: DetectionResult[]
   heardAt: Record<string, number>
@@ -109,7 +109,10 @@ export function noteRows(from: {
   const free = (id: number) => bible(id)?.is_copyrighted === false
   const version = (id: number) => bible(id)?.abbreviation ?? ""
 
-  const shown = joined(from.shown.map((s) => ({ ...s, used: s.at >= start })))
+  const shown = joined(
+    // One shown before the sermon and left up as it began was on screen during it.
+    from.shown.map((s) => ({ ...s, used: (s.until ?? Infinity) > start })),
+  )
   const during = shown.filter((p) => p.used)
   const has = (list: Passage[], book: number, chapter: number, first: number, last: number) =>
     list.some(

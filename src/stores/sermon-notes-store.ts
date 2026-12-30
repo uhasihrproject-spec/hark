@@ -5,6 +5,8 @@ import type { Verse } from "@/types"
 export interface ShownPassage {
   verses: Verse[]
   at: number
+  /** When something else took its place. Not set while it is still on screen. */
+  until?: number
 }
 
 interface SermonNotesState {
