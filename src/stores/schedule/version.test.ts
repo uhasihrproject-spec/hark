@@ -12,6 +12,7 @@ import { forgetChapters } from "@/lib/chapters"
 import { useBibleStore } from "@/stores/bible-store"
 import { useBroadcastStore } from "@/stores/broadcast-store"
 import { scheduleActions, useScheduleStore } from "@/stores/schedule-store"
+import { programShows } from "./on-screen"
 import { oneLineScriptureTheme } from "@/test/scripture-theme"
 
 const KJV = 1
@@ -205,5 +206,68 @@ describe("switching the version in Preview", () => {
     scheduleActions.clearCue()
     await late
     expect(bs().preview).toBeNull()
+  })
+})
+
+/** Answers the WEB when the test says so, and any other Bible at once. */
+function slowWeb(): () => void {
+  let answer: ((v: Verse[]) => void) | undefined
+  invokeMock.mockImplementation((_: string, args: { translationId: number }) =>
+    args.translationId === WEB
+      ? new Promise((done) => (answer = done))
+      : Promise.resolve(chapters[args.translationId]),
+  )
+  return () => answer!(chapters[WEB]!)
+}
+
+describe("picking the Bible that is up already", () => {
+  beforeEach(() => {
+    scheduleActions.showVerse(verse(3), "John 5:3")
+    scheduleActions.cueVerse(verse(3), "John 5:3")
+  })
+
+  it.each([
+    ["screen", "program"],
+    ["preview", "preview"],
+  ] as const)("keeps it on the %s when another one is still being read", async (side, frame) => {
+    const answer = slowWeb()
+    const web = scheduleActions.switchVersion(side, WEB)
+    await scheduleActions.switchVersion(side, KJV)
+    answer()
+    await web
+    expect(words(frame)).toBe("1 verse 3")
+  })
+
+  it("leaves the other side's pick alone", async () => {
+    const answer = slowWeb()
+    const web = scheduleActions.switchVersion("screen", WEB)
+    await scheduleActions.switchVersion("preview", KJV)
+    answer()
+    await web
+    expect(words("program")).toBe("2 verse 3")
+    expect(words("preview")).toBe("1 verse 3")
+  })
+})
+
+describe("a schedule row whose passage is on screen", () => {
+  const onAir = () => programShows(bs(), st().items[0]!, st().liveSlideIndex)
+
+  beforeEach(() => {
+    st().addScripture([verse(1)], "John 5:1")
+    scheduleActions.takeItem(st().items[0]!.id)
+  })
+
+  it("stays on air when the screen changes to another Bible", async () => {
+    await scheduleActions.switchVersion("screen", WEB)
+    expect(onAir()).toBe(true)
+  })
+
+  it("isn't on air once Preview has it in a Bible the room isn't seeing", async () => {
+    scheduleActions.selectItem(st().items[0]!.id)
+    expect(onAir()).toBe(true)
+    await scheduleActions.switchVersion("preview", WEB)
+    expect(words("preview")).toBe("2 verse 1")
+    expect(words("program")).toBe("1 verse 1")
+    expect(onAir()).toBe(false)
   })
 })

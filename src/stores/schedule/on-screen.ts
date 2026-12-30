@@ -23,15 +23,16 @@ const revisions = new WeakMap<ScheduleItem, string>()
 /**
  * The content an item publishes, as a string. Items are replaced, never
  * mutated, so it is cached per object. Ids stay the same when the content
- * changes: detection refines a chapter-only verse in place, an ephemeral song
- * id ignores the language mode, and a sermon summary swaps its slides.
+ * changes: detection refines a chapter-only verse in place, a verse is shown in
+ * another Bible, an ephemeral song id ignores the language mode, and a sermon
+ * summary swaps its slides.
  */
 function contentRevision(item: ScheduleItem): string {
   let rev = revisions.get(item)
   if (rev !== undefined) return rev
   switch (item.kind) {
     case "scripture":
-      rev = `${item.reference}|${item.verses.map((v) => `${v.book_number}.${v.chapter}.${v.verse}`).join(",")}`
+      rev = `${item.reference}|${item.verses.map((v) => `${v.translation_id}.${v.book_number}.${v.chapter}.${v.verse}`).join(",")}`
       break
     case "song":
       rev = `${item.displayMode ?? "primary"}|${item.pairedLabel ?? ""}`
