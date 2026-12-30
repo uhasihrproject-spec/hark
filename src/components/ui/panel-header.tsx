@@ -24,12 +24,15 @@ function PanelHeader({
   className,
   title,
   icon,
+  tag,
   menu,
   children,
   ...props
 }: React.ComponentProps<"div"> & {
   title: string
   icon?: React.ReactNode
+  /** A small tag right after the title. */
+  tag?: React.ReactNode
   menu?: React.ReactNode
 }) {
   return (
@@ -43,11 +46,12 @@ function PanelHeader({
       )}
       {...props}
     >
-      <span className="flex shrink-0 grow items-center gap-2 font-display text-xl leading-tight font-medium whitespace-nowrap text-text piece-narrow:min-w-0 piece-narrow:shrink">
+      <span className="relative flex shrink-0 grow items-center gap-2 font-display text-xl leading-tight font-medium whitespace-nowrap text-text piece-narrow:min-w-0 piece-narrow:shrink">
         {icon}
         <span data-slot="panel-title" className="piece-narrow:truncate">
           {title}
         </span>
+        {tag}
       </span>
       {children && <div className="flex min-w-0 items-center justify-end gap-1">{children}</div>}
       {menu && <PieceMore title={title}>{menu}</PieceMore>}
