@@ -12,6 +12,7 @@ import type {
 import type { Slide } from "@/types/presentation"
 import { bibleActions } from "@/search/bible"
 import { useBibleStore } from "@/stores/bible-store"
+import { oneLineScriptureTheme } from "@/test/scripture-theme"
 import { isHeld, isOnAir, useBroadcastStore } from "@/stores/broadcast-store"
 import { useDetectionStore } from "@/stores/detection-store"
 import { programSourceKey, scheduleActions, useScheduleStore } from "@/stores/schedule-store"
@@ -1557,6 +1558,24 @@ describe("reading mode", () => {
       now += COOLDOWN_MS
       vi.advanceTimersByTime(COOLDOWN_MS)
       expect(onScreen()).toBe("John 3:17 (WEB)")
+    })
+
+    it("leaves a passage at the page the operator went on to", () => {
+      const theme = oneLineScriptureTheme("one-a-page", 24)
+      const { themes, scriptureThemeId } = useBroadcastStore.getState()
+      useBroadcastStore.setState({ themes: [theme], scriptureThemeId: theme.id })
+      const page = () => useScheduleStore.getState().liveSlideIndex
+      useSettingsStore.setState({ autoTake: true })
+      const long = (n: number) => ({ ...verse(n), text: `Verse ${n} of a passage.` })
+      scheduleActions.showPassage([long(16), long(17), long(18)], "John 3:16-18")
+      first(17)
+      expect(page()).toBe(1)
+      scheduleActions.liveAdvance(1)
+      expect(page()).toBe(2)
+      again(17)
+      expect(page()).toBe(2)
+      expect(heardTitles()).toEqual([])
+      useBroadcastStore.setState({ themes, scriptureThemeId })
     })
 
     it("only offers it once the operator has put something else up", () => {
