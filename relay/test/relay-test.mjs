@@ -170,10 +170,10 @@ async function openEvents(role, key = KEY, host = H) {
 }
 
 // A phone that offers to be the microphone.
-function connectMic(host, key) {
+function connectMic(host, key, more = {}) {
   const ws = new WebSocket(`${BASE.replace("http", "ws")}/api/v1/mic?host=${host}`)
   const told = []
-  ws.addEventListener("open", () => ws.send(JSON.stringify({ type: "hello", key })))
+  ws.addEventListener("open", () => ws.send(JSON.stringify({ type: "hello", key, ...more })))
   ws.addEventListener("message", (e) => told.push(JSON.parse(e.data)))
   const closed = new Promise((res) => ws.addEventListener("close", (e) => res(e.code)))
   return { ws, told, closed }
@@ -197,7 +197,7 @@ async function micChecks() {
   check("mic with a wrong key -> closed 4001", (await connectMic(host, "nope").closed) === 4001)
 
   let mark = got.length
-  const phone = connectMic(host, PKEY)
+  const phone = connectMic(host, PKEY, { id: "one", again: false })
   await sleep(400)
   check(
     "a preacher phone offers itself -> Hark hears ready with its key's hash",
@@ -237,7 +237,7 @@ async function micChecks() {
   check("a phone's ping -> pong", phone.told.at(-1).type === "pong")
 
   mark = got.length
-  const second = connectMic(host, PKEY)
+  let second = connectMic(host, PKEY, { id: "two", again: false })
   check("a second phone takes over -> the first is closed 4004", (await phone.closed) === 4004)
   await sleep(300)
   check(
@@ -245,6 +245,32 @@ async function micChecks() {
     from(mark).length > 0 && from(mark).every((m) => m.ready) && second.told[0].on === true,
     JSON.stringify(from(mark)),
   )
+
+  // The first phone wakes up and joins again by itself.
+  mark = got.length
+  const woken = connectMic(host, PKEY, { id: "one", again: true })
+  check("the first phone comes back by itself -> closed 4004", (await woken.closed) === 4004)
+  heard.length = 0
+  second.ws.send(new Uint8Array(808).fill(9))
+  await sleep(300)
+  check(
+    "... and the phone chosen since is still the one heard",
+    from(mark).length === 0 && heard.length === 1 && heard[0][5] === 9,
+    JSON.stringify(from(mark)),
+  )
+  const same = connectMic(host, PKEY, { id: "two", again: true })
+  check("the chosen phone comes back -> its old line is closed", (await second.closed) === 4004)
+  await sleep(200)
+  check("... and its new one is told to send", same.told[0]?.on === true)
+  same.ws.close()
+  await sleep(300)
+  check(
+    "the first phone can't slip in while the chosen one is away",
+    (await connectMic(host, PKEY, { id: "one", again: true }).closed) === 4004,
+  )
+  second = connectMic(host, PKEY, { id: "two", again: true })
+  await sleep(300)
+  check("... and the chosen one gets back in", second.told[0]?.on === true)
 
   // Hark's link drops and comes back within the grace period.
   hark.ws.close()

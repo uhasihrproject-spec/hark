@@ -1820,6 +1820,8 @@ describe("phone page: this phone as the microphone", () => {
     sockets[0].says(on)
   }
 
+  const hello = (n: number) => JSON.parse(sockets[n].sent[0] as string)
+
   it("offers it to the preacher only, and not from a Hark that has no such mic", async () => {
     await paired()
     expect(offer()!.textContent).toBe("Use this phone as the microphone")
@@ -1846,7 +1848,8 @@ describe("phone page: this phone as the microphone", () => {
   it("signs in with the phone's key, out of the address, and says when it is ready", async () => {
     await joined()
     expect(sockets[0].url).toMatch(/^ws:\/\/[^/]+\/api\/v1\/mic\?host=h0st$/)
-    expect(sockets[0].sent).toEqual([JSON.stringify({ type: "hello", key: "k3y" })])
+    expect(sockets[0].sent).toHaveLength(1)
+    expect(hello(0)).toEqual({ type: "hello", key: "k3y", id: expect.any(String), again: false })
     expect(strip()).toContain("Ask the booth to pick “Preacher's phone” as Hark's microphone.")
     expect(offer()).toBeNull()
     await vi.advanceTimersByTimeAsync(100)
@@ -1911,9 +1914,36 @@ describe("phone page: this phone as the microphone", () => {
     expect(sockets).toHaveLength(2)
   })
 
+  it("says it only comes back when nobody pressed the button, so it can't take over from another phone", async () => {
+    await joined(true)
+    const { id } = hello(0)
+    sockets[0].onclose!({ code: 1006 })
+    await vi.advanceTimersByTimeAsync(5000)
+    sockets[1].onopen!()
+    expect(hello(1)).toMatchObject({ id, again: true })
+    sockets[1].says(true)
+
+    // A call ended the microphone, and the page opens it afresh when it is seen again.
+    await vi.advanceTimersByTimeAsync(4000)
+    track.readyState = "ended"
+    document.dispatchEvent(new Event("visibilitychange"))
+    await flush()
+    sockets[2].onopen!()
+    expect(hello(2)).toMatchObject({ id, again: true })
+
+    // Another phone was chosen meanwhile. This one is the mic again only when somebody says so.
+    sockets[2].onclose!({ code: 4004 })
+    await flush()
+    expect(strip()).toBeNull()
+    click('[data-a="mic"]')
+    await flush()
+    sockets[3].onopen!()
+    expect(hello(3)).toMatchObject({ id, again: false })
+  })
+
   it.each([
     [4001, "Hark didn't know this phone. Enter a new code from the booth."],
-    [4004, "Another phone is the microphone now."],
+    [4004, "Another phone took over as the microphone."],
   ])("lets go of the microphone and says why on close code %i", async (code, words) => {
     await joined(true)
     sockets[0].onclose!({ code })

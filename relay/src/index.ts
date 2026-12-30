@@ -397,6 +397,9 @@ export class HostRoom extends DurableObject<Env> {
   private mic: { ws: WebSocket; keyHash: string } | null = null
   // Whether Hark is listening to it now. Its sound is passed on only then.
   private micOn = false
+  // The phone somebody last chose, by the id its page made up. Another phone that comes back
+  // by itself after a call or a lost signal must not take the sermon away from it.
+  private micPhone = ""
   private graceTimer: ReturnType<typeof setTimeout> | null = null
   // Hark said bye, or was gone for a day. This host id never comes back.
   private ended: boolean
@@ -912,6 +915,11 @@ export class HostRoom extends DurableObject<Env> {
       if (!this.ws) return server.close(MIC_CLOSE.offline, "hark offline")
       // One phone at a time, and the newest wins: a phone that lost its signal leaves its
       // old socket behind and has to get back in.
+      // Newest means the last one somebody pressed the button on, not the last to join again.
+      const id = typeof msg.id === "string" ? msg.id.slice(0, 64) : ""
+      if (msg.again === true && this.micPhone && this.micPhone !== id)
+        return server.close(MIC_CLOSE.replaced, "replaced")
+      this.micPhone = id
       const before = this.mic?.ws
       this.mic = { ws: server, keyHash }
       before?.close(MIC_CLOSE.replaced, "replaced")

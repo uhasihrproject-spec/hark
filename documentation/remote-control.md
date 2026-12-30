@@ -35,9 +35,9 @@ A Preacher phone can be the mic Hark listens to, for a church with no feed from 
 2. On the phone, press Use this phone as the microphone and allow it when the phone asks.
 3. On the computer, press Use the phone on the message Hark shows, or choose Preacher's phone in Settings, then Microphone. Until someone does, the phone is only on offer and nothing is heard from it.
 
-The phone sends sound only while Hark listens. Start listening on the computer turns it on, and stopping turns it off. Its page says which of the two it is and shows a level while it sends. The page has to stay open and the phone unlocked, because phones stop a page's microphone when the screen locks, a call comes in or another app takes it. The page says so and offers Turn back on.
+The phone sends sound only while Hark listens or Test mic is on. Start listening on the computer turns it on, and stopping turns it off. Opening Settings doesn't. Its page says which of the two it is and shows a level while it sends. The page has to stay open and the phone unlocked, because phones stop a page's microphone when the screen locks, a call comes in or another app takes it. The page says so and offers Turn back on.
 
-If the phone's connection drops, it joins again by itself. After a few seconds without sound Hark says it can't hear the preacher's phone, and Use computer's mic goes back to the mic from before. Hark starts on the computer's own mic each time it opens, since a phone has to be paired again then anyway. Only one phone is the mic at a time: pressing the button on a second phone takes over from the first.
+If the phone's connection drops, it joins again by itself. After a few seconds without sound Hark says it can't hear the preacher's phone, and Use computer's mic goes back to the mic from before. Hark starts on the computer's own mic each time it opens, since a phone has to be paired again then anyway. Only one phone is the mic at a time: pressing the button on a second phone takes over from the first. The first can't take it back by joining again after a call or a lost connection. Somebody has to press the button on it.
 
 The sound is about 8 KB a second, 45 MB for a 90 minute service. It passes through the relay over HTTPS and isn't kept there or in Hark. As with the status, whoever runs the relay could listen while the service runs.
 

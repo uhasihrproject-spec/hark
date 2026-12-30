@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core"
 import { create } from "zustand"
 import { useSetup } from "@/engine/first-launch"
 import { useSettingsDialogStore } from "@/lib/settings-dialog"
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { closeMicTest, useMicTest } from "@/stores/mic-test-store"
 import { useSettingsStore } from "@/stores/settings-store"
 import { useTranscriptStore } from "@/stores/transcript-store"
@@ -13,6 +14,13 @@ export { useMicTest }
 
 /** The mic check behind the level meter could not open the mic, or lost it. */
 export const useMicCheck = create<{ failed: boolean }>(() => ({ failed: false }))
+
+/**
+ * The phone is the chosen mic and nothing is listening, so it sends nothing. A
+ * phone in somebody's hand must not start sending because Settings was opened.
+ */
+export const phoneWaits = () =>
+  useSettingsStore.getState().audioDeviceId === PHONE_MIC && !transcription.listening()
 
 /** How long the mic check waits before it tries a mic that failed again. */
 const RETRY_MS = 2000
@@ -117,7 +125,8 @@ function sendGain(): void {
 /**
  * Keeps the mic in step with Settings, without React effects:
  * - While Microphone, or step 1 of first launch setup, is open and Hark is not
- *   listening, a mic check feeds the level meter.
+ *   listening, a mic check feeds the level meter. The preacher's phone is left
+ *   out: it sends only while Hark listens or Test mic is on.
  * - A new mic choice restarts the check, or restarts listening so the service
  *   moves to the new mic.
  * - Mic boost goes to the backend as it changes, so it applies mid-service.
@@ -133,7 +142,8 @@ export function startMicWatch(): () => void {
     const d = useSettingsDialogStore.getState()
     return (
       ((d.isOpen && d.activeSection === "audio") || useSetup.getState().choosingMic) &&
-      !transcription.listening()
+      !transcription.listening() &&
+      !phoneWaits()
     )
   }
 
@@ -220,8 +230,10 @@ export function startMicWatch(): () => void {
       if (s.gain !== prev.gain) sendGain()
       if (s.audioDeviceId === device) return
       device = s.audioDeviceId
-      if (checking) startCheck()
-      else micChanged()
+      const was = checking
+      sync()
+      if (was && checking) startCheck()
+      else if (!was) micChanged()
     }),
     () => {
       staleStart = false
