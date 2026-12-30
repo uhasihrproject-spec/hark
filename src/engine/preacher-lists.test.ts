@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest"
 
 const { invoke, notify, disk } = vi.hoisted(() => ({
   invoke: vi.fn(),
-  notify: { info: vi.fn(), error: vi.fn(), success: vi.fn() },
+  notify: { info: vi.fn(), error: vi.fn(), success: vi.fn(), clear: vi.fn() },
   disk: new Map<string, unknown>(),
 }))
 vi.mock("@tauri-apps/api/core", () => ({ invoke }))
@@ -43,6 +43,8 @@ const list = (id: string, more: Partial<SentList> = {}): SentList => ({
 })
 const church = (id: string) =>
   useCloudStore.setState({ phase: "signedIn", account: { church: { id } } as never })
+const person = (email: string) =>
+  useCloudStore.setState({ phase: "signedIn", account: { email, church: null } as never })
 const answer = (replies: Record<string, unknown>) =>
   invoke.mockImplementation((cmd: string) =>
     cmd in replies ? Promise.resolve(replies[cmd]) : Promise.reject(new Error(cmd)),
@@ -51,7 +53,11 @@ const answer = (replies: Record<string, unknown>) =>
 beforeEach(() => {
   vi.clearAllMocks()
   usePreacherListsStore.setState({ lists: [], added: [], link: null })
-  useScriptureListStore.setState({ open: false, wanted: null })
+  useScriptureListStore.setState({
+    open: false,
+    wanted: null,
+    draft: { text: "", bible: null, sent: null },
+  })
   useCloudStore.setState({ phase: "signedOut", account: null })
 })
 
@@ -92,7 +98,49 @@ it("says nothing about lists already added, services that have passed, or no ans
   expect(notify.error).not.toHaveBeenCalled()
 })
 
-it("asks for the link with the Bibles here, and keeps it for that church only", async () => {
+it("drops an answer that comes after a change of account", async () => {
+  person("ama@example.com")
+  let reply: (lists: SentList[]) => void = () => {}
+  invoke.mockReturnValueOnce(new Promise((done) => (reply = done)))
+  const looked = lookForLists()
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalled())
+  person("kofi@example.com")
+  reply([list("hers")])
+  await looked
+  expect(usePreacherListsStore.getState().lists).toEqual([])
+  expect(notify.info).not.toHaveBeenCalled()
+})
+
+it("puts away what was sent to the account before, and keeps words typed here", async () => {
+  answer({ cloud_plans: [] })
+  person("ama@example.com")
+  const stop = startPreacherWatch()
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(1))
+  const sent = list("hers")
+  const open = (text: string) => {
+    usePreacherListsStore.setState({ lists: [sent] })
+    useScriptureListStore.setState({ wanted: "hers", draft: { text, bible: 1, sent } })
+  }
+  open(sent.scriptures)
+  person("kofi@example.com")
+  await vi.waitFor(() => expect(notify.clear).toHaveBeenCalledWith("preacher-lists"))
+  expect(usePreacherListsStore.getState().lists).toEqual([])
+  expect(useScriptureListStore.getState()).toMatchObject({
+    wanted: null,
+    draft: { text: "", sent: null },
+  })
+  open("John 3:16\nPsalm 23")
+  useCloudStore.setState({ phase: "signedOut", account: null })
+  await vi.waitFor(() => expect(usePreacherListsStore.getState().lists).toEqual([]))
+  expect(useScriptureListStore.getState().draft).toEqual({
+    text: "John 3:16\nPsalm 23",
+    bible: 1,
+    sent: null,
+  })
+  stop()
+})
+
+it("asks for the link with the Bibles here, and keeps it for that owner only", async () => {
   useBibleStore.setState({
     translations: [
       { id: 1, abbreviation: "KJV" },
@@ -108,6 +156,13 @@ it("asks for the link with the Bibles here, and keeps it for that church only", 
   })
   await vi.waitFor(() => expect(savedLink()).toBe("https://hark.example/p/one"))
   church("b")
+  expect(savedLink()).toBeNull()
+  person("ama@example.com")
+  await askForLink()
+  await vi.waitFor(() => expect(savedLink()).toBe("https://hark.example/p/one"))
+  person("kofi@example.com")
+  expect(savedLink()).toBeNull()
+  useCloudStore.setState({ account: null })
   expect(savedLink()).toBeNull()
 })
 

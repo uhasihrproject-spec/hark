@@ -25,7 +25,7 @@ import { isKeyboardHome } from "@/engine/key-focus"
 import { askForLink, dayInWords, deleteList, readLists, savedLink } from "@/engine/preacher-lists"
 import { addRows, bibleNamed, readList, type ListRow } from "@/engine/scripture-list"
 import { useBibleStore } from "@/stores/bible-store"
-import { useCloudStore } from "@/stores/cloud-store"
+import { ownerOf, useCloudStore } from "@/stores/cloud-store"
 import { markAdded, usePreacherListsStore, type SentList } from "@/stores/preacher-lists-store"
 import { useScriptureListStore, type ListDraft } from "@/stores/scripture-list-store"
 
@@ -262,6 +262,7 @@ function Warning({ children }: { children: React.ReactNode }) {
 /** The lists preachers sent, read again with each opening. */
 function SentLists({ onOpen, opened }: { onOpen: (l: SentList) => void; opened?: string }) {
   const signedIn = useCloudStore((s) => s.phase === "signedIn")
+  const owner = ownerOf(useCloudStore((s) => s.account))?.key
   const { lists, added } = usePreacherListsStore()
   const [problem, setProblem] = useState<string | null>(null)
   const [asked, setAsked] = useState<SentList | null>(null)
@@ -275,7 +276,7 @@ function SentLists({ onOpen, opened }: { onOpen: (l: SentList) => void; opened?:
   }, [])
   useEffect(() => {
     if (signedIn) read()
-  }, [signedIn, read])
+  }, [signedIn, owner, read])
 
   if (!signedIn || (lists.length === 0 && !problem)) return null
   const remove = async (list: SentList) => {
@@ -348,8 +349,8 @@ function SentLists({ onOpen, opened }: { onOpen: (l: SentList) => void; opened?:
 /** The page a preacher sends their list from. */
 function SendingLink() {
   const phase = useCloudStore((s) => s.phase)
-  // Another church, or a link just made, changes which one is shown.
-  useCloudStore((s) => s.account?.church?.id)
+  // Another church or account, or a link just made, changes which one is shown.
+  useCloudStore((s) => ownerOf(s.account)?.key)
   usePreacherListsStore((s) => s.link)
   const url = savedLink()
   const field = useRef<HTMLInputElement>(null)

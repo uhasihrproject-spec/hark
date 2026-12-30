@@ -21,8 +21,8 @@ export interface SentList {
 
 export interface PreacherLink {
   url: string
-  /** The church it sends to, or null for an account without one. */
-  church: string | null
+  /** The key of the church or account it sends to. */
+  owner: string
 }
 
 interface PreacherListsState {
@@ -46,7 +46,7 @@ let file: Store | null = null
 
 const isLink = (x: unknown): x is PreacherLink => {
   const link = x as PreacherLink | null
-  return typeof link?.url === "string" && (link.church === null || typeof link.church === "string")
+  return typeof link?.url === "string" && typeof link.owner === "string"
 }
 
 /** Read the file once. Without it, a list that was added is offered once more, which harms nothing. */

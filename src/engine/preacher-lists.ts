@@ -5,6 +5,7 @@
  */
 import { invoke } from "@tauri-apps/api/core"
 import { useBibleStore } from "@/stores/bible-store"
+import { currentOwner } from "@/stores/cloud-store"
 import {
   hydratePreacherLists,
   keepLink,
@@ -12,8 +13,8 @@ import {
   usePreacherListsStore,
   type SentList,
 } from "@/stores/preacher-lists-store"
-import { openScriptureList } from "@/stores/scripture-list-store"
-import { asCloudError, currentChurchId, markSignedOut } from "./cloud"
+import { openScriptureList, useScriptureListStore } from "@/stores/scripture-list-store"
+import { asCloudError, markSignedOut, refreshAccount } from "./cloud"
 import { notify } from "./notify"
 
 const NOTICE = "preacher-lists"
@@ -48,14 +49,22 @@ export function newestLists(lists: readonly SentList[]): SentList[] {
     })
 }
 
-/** Read the lists. Rejects with a CloudError when they could not be read. */
+/**
+ * Read the lists. Rejects with a CloudError when they could not be read. An
+ * answer that comes after somebody else signed in, or after a change of
+ * church, is not theirs and is left out.
+ */
 export async function readLists(): Promise<SentList[]> {
   await hydratePreacherLists()
+  const owner = currentOwner()?.key
+  const late = () => currentOwner()?.key !== owner
   try {
     const lists = newestLists(await invoke<SentList[]>("cloud_plans"))
+    if (late()) return []
     usePreacherListsStore.setState({ lists })
     return lists
   } catch (e) {
+    if (late()) return []
     const err = asCloudError(e)
     if (err.kind === "unauthorized") markSignedOut()
     throw err
@@ -84,10 +93,24 @@ export async function lookForLists(): Promise<void> {
   })
 }
 
-/** This church's link, kept from the last time it was asked for. */
+/** Put away what was sent to the church or account this computer no longer acts for. */
+export function forgetSent(): void {
+  usePreacherListsStore.setState({ lists: [] })
+  told.clear()
+  notify.clear(NOTICE)
+  const { draft } = useScriptureListStore.getState()
+  // Words changed here are the operator's own, so those stay.
+  const theirs = draft.sent !== null && draft.text === draft.sent.scriptures
+  useScriptureListStore.setState({
+    wanted: null,
+    draft: theirs ? { text: "", bible: null, sent: null } : { ...draft, sent: null },
+  })
+}
+
+/** This church's or account's link, kept from the last time it was asked for. */
 export function savedLink(): string | null {
   const { link } = usePreacherListsStore.getState()
-  return link && link.church === currentChurchId() ? link.url : null
+  return link && link.owner === currentOwner()?.key ? link.url : null
 }
 
 /**
@@ -101,12 +124,16 @@ export async function askForLink(renew = false): Promise<string> {
   const versions = [...new Set([active, ...translations.map((t) => t.abbreviation)])]
     .filter((v): v is string => !!v)
     .slice(0, MAX_VERSIONS)
-  const church = currentChurchId()
+  const owner = currentOwner()?.key
+  if (!owner) {
+    void refreshAccount()
+    throw asCloudError(new Error("Hark is still checking your account. Try again in a moment."))
+  }
   try {
     const { url } = await invoke<{ url: string }>("cloud_plan_link", {
       request: { versions, version: active ?? null, renew },
     })
-    void keepLink({ url, church })
+    void keepLink({ url, owner })
     return url
   } catch (e) {
     const err = asCloudError(e)
