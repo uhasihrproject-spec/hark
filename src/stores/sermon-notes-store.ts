@@ -5,7 +5,7 @@ import type { Verse } from "@/types"
 export interface ShownPassage {
   verses: Verse[]
   at: number
-  /** When something else took its place. Not set while it is still on screen. */
+  /** When it left the screen. Not set while it is still up. */
   until?: number
 }
 

@@ -94,6 +94,24 @@ export const useCloudStore = create<CloudState>((set) => ({
 
 export const isSignedIn = () => useCloudStore.getState().phase === "signedIn"
 
+/** Who shared pages and sent lists belong to on Hark Cloud: a church, or an account without one. */
+export interface CloudOwner {
+  key: string
+  /** The church's name or the account's email. Null while the church has no name. */
+  name: string | null
+}
+
+export function ownerOf(account: CloudAccount | null): CloudOwner | null {
+  if (!account) return null
+  const { church, email } = account
+  return church
+    ? { key: `church:${church.id}`, name: church.name }
+    : { key: `account:${email}`, name: email }
+}
+
+/** The owner this computer acts for now, or null while it isn't known. */
+export const currentOwner = () => ownerOf(useCloudStore.getState().account)
+
 /** Summary minutes left in the current window, or null until Hark Cloud has said. */
 export function minutesLeftOf(account: CloudAccount | null): number | null {
   if (!account) return null
