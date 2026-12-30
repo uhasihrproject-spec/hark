@@ -6,6 +6,7 @@ import { ARIA_OFF, onPressClick, onPressKey, onPressPointer } from "@/components
 import { island, useIsland } from "@/engine/island"
 import { notify } from "@/engine/notify"
 import { pressed, useKeyLabel } from "@/lib/hotkeys-live"
+import { topDialog } from "@/lib/top-dialog"
 import { cn } from "@/lib/utils"
 import { currentProgramRevision } from "@/stores/broadcast-store"
 import { reachesRoom } from "@/stores/reaches-room"
@@ -30,13 +31,15 @@ function showHeard() {
 
 /**
  * The heard card's key works here too. It is read before the canvas and the
- * lists get it. In a text box it stays a new line.
+ * lists get it. In a text box it stays a new line. While the slides play or a
+ * dialog covers the bar it does nothing: a verse nobody sees must not go up.
  */
 function takeShowKey(bar: HTMLElement | null) {
   const studio = bar?.closest('[role="dialog"]')
   if (!studio) return
   const onKeyDown = (e: KeyboardEvent) => {
     if (!studio.contains(e.target as Node) || isTextField(e.target)) return
+    if (topDialog() !== studio || !studio.hasAttribute("data-shows-heard")) return
     if (!pressed("showHeard", e)) return
     e.preventDefault()
     e.stopPropagation()

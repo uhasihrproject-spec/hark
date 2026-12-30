@@ -2,11 +2,12 @@
 import { useRemoteStore } from "@/stores/remote-store"
 import { useDesks } from "@/desks/store"
 import { useState, useCallback } from "react"
+import { topDialog } from "@/lib/top-dialog"
 import { cn } from "@/lib/utils"
 import { createPortal } from "react-dom"
 import { island, useIsland } from "@/engine/island"
 import { useSetupCovers } from "@/engine/setup-covers"
-import { Notices, OPEN_DIALOGS } from "../notices"
+import { Notices } from "../notices"
 import { StatusRow } from "./status-row"
 import { ProblemCard, ScreenLostCard } from "./problems"
 import { HeardCard } from "./heard-card"
@@ -80,7 +81,7 @@ export function Island() {
 function pauseUnderDialogs(el: HTMLElement | null) {
   if (!el) return
   const check = () => {
-    const top = [...document.querySelectorAll(OPEN_DIALOGS)].at(-1)
+    const top = topDialog()
     island.pauseHeard(!!top && !top.hasAttribute("data-shows-heard"))
   }
   check()
