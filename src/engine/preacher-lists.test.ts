@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 
 const { invoke, notify, disk } = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -20,7 +20,11 @@ vi.mock("./notify", () => ({ notify }))
 
 import { useBibleStore } from "@/stores/bible-store"
 import { useCloudStore } from "@/stores/cloud-store"
-import { usePreacherListsStore, type SentList } from "@/stores/preacher-lists-store"
+import {
+  hydratePreacherLists,
+  usePreacherListsStore,
+  type SentList,
+} from "@/stores/preacher-lists-store"
 import { useScriptureListStore } from "@/stores/scripture-list-store"
 import {
   askForLink,
@@ -50,6 +54,14 @@ const answer = (replies: Record<string, unknown>) =>
     cmd in replies ? Promise.resolve(replies[cmd]) : Promise.reject(new Error(cmd)),
   )
 
+let stop = () => {}
+
+// The saved file is read once, so it is read here and never counted in a test.
+beforeAll(() => {
+  invoke.mockResolvedValue(undefined)
+  return hydratePreacherLists()
+})
+afterEach(() => stop())
 beforeEach(() => {
   vi.clearAllMocks()
   usePreacherListsStore.setState({ lists: [], added: [], link: null })
@@ -114,7 +126,7 @@ it("drops an answer that comes after a change of account", async () => {
 it("puts away what was sent to the account before, and keeps words typed here", async () => {
   answer({ cloud_plans: [] })
   person("ama@example.com")
-  const stop = startPreacherWatch()
+  stop = startPreacherWatch()
   await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(1))
   const sent = list("hers")
   const open = (text: string) => {
@@ -137,7 +149,6 @@ it("puts away what was sent to the account before, and keeps words typed here", 
     bible: 1,
     sent: null,
   })
-  stop()
 })
 
 it("asks for the link with the Bibles here, and keeps it for that owner only", async () => {
@@ -179,7 +190,7 @@ it("keeps a list that was not deleted, and says so", async () => {
 
 it("looks when somebody signs in or changes church, and never signed out", async () => {
   answer({ cloud_plans: [] })
-  const stop = startPreacherWatch()
+  stop = startPreacherWatch()
   await new Promise((r) => setTimeout(r, 20))
   expect(invoke).not.toHaveBeenCalled()
   church("a")
