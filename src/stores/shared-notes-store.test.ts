@@ -38,7 +38,7 @@ it("still lists a sermon's notes the next time Hark opens", async () => {
   const next = await open()
   await next.hydrateSharedNotes()
   expect(next.useSharedNotesStore.getState().list.map((n) => n.sermonId)).toEqual(["b", "a"])
-  await next.forgetShared("b")
+  await next.forgetShared("https://hark.example/n/b")
   expect(disk.saved).toEqual([notes("a")])
 })
 

@@ -15,13 +15,21 @@ import { Tick } from "@/components/ui/tick"
 import { signIn } from "@/engine/cloud"
 import { notesDraft, shareNotes, showCode, takeDownNotes } from "@/engine/share-notes"
 import { LIMITS } from "@/lib/sermon-notes"
-import { useCloudStore } from "@/stores/cloud-store"
+import { ownerOf, useCloudStore } from "@/stores/cloud-store"
 import { useSermonNotesStore } from "@/stores/sermon-notes-store"
 import {
   hydrateSharedNotes,
   useSharedNotesStore,
   type SharedNotes,
 } from "@/stores/shared-notes-store"
+
+/** Why this account can't take the notes down, or null when it can try. */
+function notYours({ owner }: SharedNotes, mine: string | undefined): string | null {
+  if (!owner || !mine || owner.key === mine) return null
+  return owner.key.startsWith("church:")
+    ? `Shared by ${owner.name ?? "another church"}. Switch to it in Settings > Hark Cloud to take it down.`
+    : `Shared from ${owner.name ?? "another account"}. Sign in with it to take it down.`
+}
 
 const close = () => useSermonNotesStore.setState({ open: false })
 
@@ -46,6 +54,7 @@ function NotesForm() {
   const [busy, setBusy] = useState<"share" | "down" | null>(null)
   const [asked, setAsked] = useState<SharedNotes | null>(null)
   const phase = useCloudStore((s) => s.phase)
+  const mine = ownerOf(useCloudStore((s) => s.account))?.key
   const shared = useSharedNotesStore((s) => s.list)
   useEffect(() => void hydrateSharedNotes(), [])
 
@@ -55,7 +64,7 @@ function NotesForm() {
     scriptures: scriptures.filter((s) => s.on).length,
   }
   const empty = points.length + scriptures.length === 0
-  const now = shared.find((n) => n.sermonId === draft.sermonId)
+  const now = shared.find((n) => n.sermonId === draft.sermonId && !notYours(n, mine))
   const earlier = shared.filter((n) => n !== now)
   const problem =
     chosen.points + chosen.scriptures === 0
@@ -148,30 +157,36 @@ function NotesForm() {
         {earlier.length > 0 && (
           <section aria-label="Shared before">
             <h3 className="mb-1 text-xs text-text-3">Shared before</h3>
-            {earlier.map((n) => (
-              <div key={n.sermonId} className="flex min-h-10 items-center gap-2 py-1">
-                <span className="min-w-0 flex-1 truncate text-sm" title={n.title}>
-                  {n.title}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={`Preview the code for ${n.title}`}
-                  onClick={() => cue(n)}
-                >
-                  Preview code
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy !== null || phase !== "signedIn"}
-                  aria-label={`Take down ${n.title}`}
-                  onClick={() => setAsked(n)}
-                >
-                  Take down
-                </Button>
-              </div>
-            ))}
+            {earlier.map((n) => {
+              const why = phase === "signedIn" ? notYours(n, mine) : null
+              return (
+                <div key={n.url} className="flex min-h-10 items-center gap-2 py-1">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm" title={n.title}>
+                      {n.title}
+                    </p>
+                    {why && <p className="text-xs wrap-anywhere text-text-3">{why}</p>}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Preview the code for ${n.title}`}
+                    onClick={() => cue(n)}
+                  >
+                    Preview code
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy !== null || phase !== "signedIn" || why !== null}
+                    aria-label={`Take down ${n.title}`}
+                    onClick={() => setAsked(n)}
+                  >
+                    Take down
+                  </Button>
+                </div>
+              )
+            })}
           </section>
         )}
       </div>
