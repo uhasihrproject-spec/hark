@@ -630,8 +630,10 @@ export function handleReadingAdvance(advance: ReadingAdvance): void {
   }
   // Inside the passage on screen: the operator can page to it, so no card, and
   // no row in Heard today, which a long reading would fill.
-  // Hands-off mode steps the passage to it instead of replacing it.
-  if (followLivePassage(verse, mayTake())) return
+  // Hands-off mode steps the passage to it instead of replacing it. A verse
+  // that only comes again in another Bible moves nothing: the operator may have
+  // paged on since.
+  if (followLivePassage(verse, mayTake() && !advance.reworded)) return
   const title = `${advance.book_name} ${advance.chapter}:${advance.verse}`
   if (!inHand([verse], false)) listReading(advance, title)
   const inAnotherBible = advance.reworded && verseOnAir(verse)
