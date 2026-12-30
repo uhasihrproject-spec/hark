@@ -46,7 +46,7 @@ describe("the scriptures to choose from", () => {
   it("ticks what was on screen during the sermon, and lists the rest after it", () => {
     const list = rows({
       shown: [
-        { verses: [verse(1, { chapter: 1 })], at: 50 },
+        { verses: [verse(1, { chapter: 1 })], at: 50, until: 90 },
         { verses: [verse(16)], at: 150 },
       ],
       planned: [[verse(5, { chapter: 5 })]],
@@ -60,6 +60,19 @@ describe("the scriptures to choose from", () => {
       ["Psalms 23:1", false],
     ])
     expect(list[0]).toMatchObject({ version: "KJV", text: "Words of 16." })
+  })
+
+  it("ticks a verse shown before the sermon that was still up when it began", () => {
+    const list = rows({
+      shown: [
+        { verses: [verse(1, { chapter: 1 })], at: 50, until: 90 },
+        { verses: [verse(16)], at: 90, until: 150 },
+      ],
+    })
+    expect(list.map((r) => [r.reference, r.used])).toEqual([
+      ["John 3:16", true],
+      ["John 1:1", false],
+    ])
   })
 
   it("joins verses stepped through one at a time, even when the middle one comes last", () => {
