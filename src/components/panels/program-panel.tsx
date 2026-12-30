@@ -121,6 +121,7 @@ export function ProgramPanel() {
       <PanelHeader
         title="On screen"
         className={MONITOR_HEADER}
+        tag={onAir && reachesRoom && <OnAirTag />}
         icon={
           // Where the monitor gives way, this dot keeps its ring's meaning:
           // amber also for a frame the room kept from before a reload.
@@ -149,7 +150,7 @@ export function ProgramPanel() {
           live={onAir && reachesRoom}
           warn={(onAir && !reachesRoom) || retained}
           // On the dark fill, since a white slide can be behind it.
-          tag={onAir && (reachesRoom ? <OnAirTag /> : <RoomOffTag className="bg-control" />)}
+          tag={onAir && !reachesRoom && <RoomOffTag className="bg-control" />}
         >
           <StagePreview
             className={screenSize ? "ring-1 ring-white/25" : STAGE_FIT}

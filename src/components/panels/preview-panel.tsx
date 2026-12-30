@@ -52,6 +52,7 @@ export function PreviewPanel() {
       <PanelHeader
         title="Preview"
         className={MONITOR_HEADER}
+        tag={hasPreview && <NextTag />}
         menu={
           <DropdownMenuItem disabled={!hasPreview} onSelect={() => scheduleActions.clearCue()}>
             <XIcon />
@@ -62,9 +63,8 @@ export function PreviewPanel() {
       <div data-slot="preview-content" className={MONITOR_CONTENT}>
         <Monitor
           tag={
-            hasPreview && (
+            (pointLabel || newWording) && (
               <span className="flex gap-1.5">
-                <NextTag />
                 {pointLabel && <Badge data-slot="point-tag">{pointLabel}</Badge>}
                 {newWording && <Badge data-slot="new-wording-tag">New wording</Badge>}
               </span>
