@@ -91,7 +91,7 @@ export function wordsOf(verses: Pick<Verse, "verse" | "text">[]): string | null 
 
 /**
  * The scriptures to choose from, oldest first: what was on screen during the
- * sermon, then what was shown before it, what is in the schedule and what was
+ * sermon, then what was shown before or after it, what is in the schedule and what was
  * only heard. Only the first are ticked to begin with. The words of a Bible
  * still under copyright, or one Hark doesn't know, are never in here.
  */
@@ -102,16 +102,19 @@ export function noteRows(from: {
   heard: DetectionResult[]
   heardAt: Record<string, number>
   startedAt: number | null
+  /** When the sermon ended, or null while it goes on. */
+  endedAt: number | null
   translations: Translation[]
 }): NoteRow[] {
   const start = from.startedAt ?? 0
+  const end = from.endedAt ?? Infinity
   const bible = (id: number) => from.translations.find((t) => t.id === id)
   const free = (id: number) => bible(id)?.is_copyrighted === false
   const version = (id: number) => bible(id)?.abbreviation ?? ""
 
   const shown = joined(
     // One shown before the sermon and left up as it began was on screen during it.
-    from.shown.map((s) => ({ ...s, used: (s.until ?? Infinity) > start })),
+    from.shown.map((s) => ({ ...s, used: (s.until ?? Infinity) > start && s.at < end })),
   )
   const during = shown.filter((p) => p.used)
   const has = (list: Passage[], book: number, chapter: number, first: number, last: number) =>

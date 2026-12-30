@@ -24,7 +24,7 @@ vi.mock("@/engine/share-notes", async (original) => ({
 }))
 
 import type { NotesDraft } from "@/engine/share-notes"
-import { useCloudStore } from "@/stores/cloud-store"
+import { useCloudStore, type CloudAccount } from "@/stores/cloud-store"
 import { openSermonNotes, useSermonNotesStore } from "@/stores/sermon-notes-store"
 import { useSermonSummaryStore } from "@/stores/sermon-summary-store"
 import { useSharedNotesStore } from "@/stores/shared-notes-store"
@@ -48,7 +48,7 @@ beforeEach(() => {
   const s = useSermonSummaryStore.getState()
   s.reset()
   s.applyResult("One\n\nTwo", ["One", "Two"], 10, Date.now(), "Grace")
-  useCloudStore.setState({ phase: "signedIn" })
+  useCloudStore.setState({ phase: "signedIn", account: null })
   useSharedNotesStore.setState({ list: [] })
   useSermonNotesStore.setState({ open: false, shown: [] })
   host = document.body.appendChild(document.createElement("div"))
@@ -107,6 +107,24 @@ it("asks before it takes notes down", async () => {
   const answers = document.querySelectorAll<HTMLElement>('[role="alertdialog"] button')
   await press(answers[1])
   expect(calls.down).toHaveBeenCalledWith(old)
+})
+
+it("keeps another church's page of the same sermon apart", async () => {
+  const { sermonId } = useSermonSummaryStore.getState()
+  const page = { sermonId, title: "Grace", expiresAt: "2099-01-01" }
+  const theirs = { ...page, url: "https://h.example/n/a", owner: { key: "church:1", name: "Hope" } }
+  const own = { ...page, url: "https://h.example/n/b", owner: { key: "church:2", name: "Zion" } }
+  useCloudStore.setState({
+    account: { email: "ama@example.com", church: { id: "2", name: "Zion" } } as CloudAccount,
+  })
+  useSharedNotesStore.setState({ list: [theirs] })
+  await show()
+  expect(button("Share and preview code")).toBeTruthy()
+  expect(button("Take down Grace")!.disabled).toBe(true)
+  expect(document.body.textContent).toContain("Shared by Hope. Switch to it")
+  await act(async () => useSharedNotesStore.setState({ list: [own, theirs] }))
+  expect(button("Update notes")).toBeTruthy()
+  expect(document.body.textContent).toContain("Up now at h.example/n/b")
 })
 
 it("starts again from the sermon each time it opens", async () => {

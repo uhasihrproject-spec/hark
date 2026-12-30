@@ -38,6 +38,7 @@ const rows = (o: Partial<Parameters<typeof noteRows>[0]>) =>
     heard: [],
     heardAt: {},
     startedAt: 100,
+    endedAt: null,
     translations: [KJV, NEW],
     ...o,
   })
@@ -60,6 +61,20 @@ describe("the scriptures to choose from", () => {
       ["Psalms 23:1", false],
     ])
     expect(list[0]).toMatchObject({ version: "KJV", text: "Words of 16." })
+  })
+
+  it("leaves what went up after the sermon unticked", () => {
+    const list = rows({
+      endedAt: 200,
+      shown: [
+        { verses: [verse(16)], at: 150, until: 250 },
+        { verses: [verse(1, { chapter: 1 })], at: 210 },
+      ],
+    })
+    expect(list.map((r) => [r.reference, r.used])).toEqual([
+      ["John 3:16", true],
+      ["John 1:1", false],
+    ])
   })
 
   it("ticks a verse shown before the sermon that was still up when it began", () => {

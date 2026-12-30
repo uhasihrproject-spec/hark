@@ -37,7 +37,7 @@ vi.mock("@tauri-apps/plugin-store", () => ({
 
 import { useBibleStore } from "@/stores/bible-store"
 import { useBroadcastStore } from "@/stores/broadcast-store"
-import { useCloudStore } from "@/stores/cloud-store"
+import { useCloudStore, type CloudAccount } from "@/stores/cloud-store"
 import { useDetectionStore } from "@/stores/detection-store"
 import { usePresentationStore } from "@/stores/presentation-store"
 import { scheduleActions, useScheduleStore } from "@/stores/schedule-store"
@@ -84,7 +84,7 @@ beforeEach(() => {
   useSermonNotesStore.setState({ open: false, shown: [] })
   useSharedNotesStore.setState({ list: [] })
   useDetectionStore.setState({ detections: [], heardAt: {} })
-  useCloudStore.setState({ phase: "signedIn" })
+  useCloudStore.setState({ phase: "signedIn", account: null })
   useBibleStore.setState({
     translations: [{ id: 1, abbreviation: "KJV", is_copyrighted: false } as Translation],
   })
@@ -105,7 +105,7 @@ describe("sharing", () => {
       scriptures: [{ reference: "John 3:16", version: "KJV", text: "For God so loved the world." }],
     })
     expect(codeRows()).toHaveLength(1)
-    expect(sched().cuedItem).toMatchObject({ presentationId: `notes-${sermon().sermonId}` })
+    expect(sched().cuedItem).toMatchObject({ presentationId: "notes-abc" })
     expect(useBroadcastStore.getState().previewSlide?.elements).toHaveLength(4)
     const card = useBroadcastStore.getState().previewSlide?.elements[1]
     expect(card).toMatchObject({ w: 609, h: 609 })
@@ -116,6 +116,27 @@ describe("sharing", () => {
         { title: "Grace", url: "https://hark.example/n/abc" },
       ]),
     )
+  })
+
+  it("leaves Preview alone when something else went there meanwhile", async () => {
+    const done = shareNotes(notesDraft())
+    scheduleActions.cueVerse(john, "John 3:16")
+    const { previewSlide, preview } = useBroadcastStore.getState()
+    expect(await done).toBe(true)
+    expect(codeRows()).toHaveLength(1)
+    expect(sched().cuedItem).toMatchObject({ kind: "scripture" })
+    expect(useBroadcastStore.getState()).toMatchObject({ previewSlide, preview })
+    expect(island.get().notice?.title).toBe("The notes code is in the schedule")
+  })
+
+  it("remembers who shared them", async () => {
+    const church = { id: "7", name: "Hope" }
+    useCloudStore.setState({ account: { email: "ama@example.com", church } as CloudAccount })
+    const done = shareNotes(notesDraft())
+    useCloudStore.setState({ account: { email: "kofi@example.com", church: null } as CloudAccount })
+    await done
+    const [notes] = useSharedNotesStore.getState().list
+    expect(notes!.owner).toEqual({ key: "church:7", name: "Hope" })
   })
 
   it("keeps one row and the same choices when the sermon is shared again", async () => {
@@ -217,6 +238,8 @@ describe("what went on screen", () => {
     useScheduleStore.setState({ cuedItem: item })
     expect(useSermonNotesStore.getState().shown).toHaveLength(0)
     useScheduleStore.setState({ liveItem: item })
+    expect(useSermonNotesStore.getState().shown).toHaveLength(0)
+    useBroadcastStore.setState({ programSource: "a|1" })
     expect(useSermonNotesStore.getState().shown).toMatchObject([{ verses: [john] }])
     stop()
   })

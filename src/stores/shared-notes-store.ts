@@ -6,6 +6,7 @@ import type { Store } from "@tauri-apps/plugin-store"
 import { create } from "zustand"
 import { notify } from "@/engine/notify"
 import { openStore, saveOrReport, soundItems } from "@/lib/saved-store"
+import type { CloudOwner } from "@/stores/cloud-store"
 
 export interface SharedNotes {
   sermonId: string
@@ -13,6 +14,8 @@ export interface SharedNotes {
   url: string
   /** When the page comes down by itself (ISO 8601). */
   expiresAt: string
+  /** Who shared it. Only they can take it down. Missing when Hark couldn't tell. */
+  owner?: CloudOwner
 }
 
 /** Newest first. */
@@ -66,8 +69,8 @@ async function change(next: (list: SharedNotes[]) => SharedNotes[]): Promise<voi
   return saving
 }
 
+/** Two churches can each share one sermon, on a page of their own. Sharing again keeps the address. */
 export const rememberShared = (notes: SharedNotes) =>
-  change((list) => [notes, ...list.filter((n) => n.sermonId !== notes.sermonId)])
+  change((list) => [notes, ...list.filter((n) => n.url !== notes.url)])
 
-export const forgetShared = (sermonId: string) =>
-  change((list) => list.filter((n) => n.sermonId !== sermonId))
+export const forgetShared = (url: string) => change((list) => list.filter((n) => n.url !== url))
