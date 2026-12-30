@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use hark_audio::FRAME_SAMPLES;
 
-use super::queue::{Limit, QUEUED_CHUNKS};
+use super::queue::{Limit, WAITING_SAMPLES};
 use super::*;
 
 /// The longest a test waits for Whisper itself to give up on a model. The first load on
@@ -110,13 +110,13 @@ async fn speech_that_ends_on_a_silent_cut_still_closes_the_utterance() {
     drop(audio_tx);
     collect(&mut audio_rx, &mut Chunks::new(), work.clone(), &events, &ready).await;
     work.close();
-    let chunks: Vec<DecodeChunk> = std::iter::from_fn(|| work.next()).collect();
+    let chunks = queued(&work);
     let last = chunks.last().expect("nothing was queued");
     assert!(last.speech_final && last.samples.is_empty(), "no closing chunk was queued");
     assert!(chunks[..chunks.len() - 1].iter().all(|chunk| !chunk.samples.is_empty()));
 }
 
-/// "John three sixteen", a breath, and on. What reaches the worker, by start and whether it closes.
+/// "John three sixteen", a breath, and on. What is queued, by start and whether it closes.
 async fn read_with_a_breath(took_ms: u64, waiting: bool) -> Vec<(u64, bool)> {
     let (audio_tx, mut audio_rx) = mpsc::channel(512);
     let (events, _rx) = mpsc::channel(16);
@@ -128,7 +128,7 @@ async fn read_with_a_breath(took_ms: u64, waiting: bool) -> Vec<(u64, bool)> {
     }
     drop(audio_tx);
     collect(&mut audio_rx, &mut Chunks::new(), work.clone(), &events, &AtomicBool::new(true)).await;
-    std::iter::from_fn(|| work.next()).map(|chunk| (chunk.start_ms, chunk.speech_final)).collect()
+    queued(&work).iter().map(|chunk| (chunk.start_ms, chunk.speech_final)).collect()
 }
 
 #[tokio::test]
@@ -153,7 +153,7 @@ fn the_worker_is_free_only_while_it_waits_for_speech() {
         std::thread::yield_now();
     }
     assert_eq!(work.spare(), Some(Duration::from_secs(1)));
-    work.push(chunk(7), Limit::Chunks(QUEUED_CHUNKS));
+    work.push(chunk(7), Limit::Waiting(WAITING_SAMPLES));
     assert_eq!(worker.join().unwrap(), (Some(7), None), "it is decoding");
 }
 
@@ -211,7 +211,7 @@ async fn a_gap_just_after_a_cut_still_ends_the_sentence() {
     let work = Arc::new(WorkQueue::default());
     collect(&mut audio_rx, &mut Chunks::new(), work.clone(), &events, &AtomicBool::new(true)).await;
     work.close();
-    let ends: Vec<bool> = std::iter::from_fn(|| work.next()).map(|chunk| chunk.speech_final).collect();
+    let ends: Vec<bool> = queued(&work).iter().map(|chunk| chunk.speech_final).collect();
     assert_eq!(ends, [false, true]);
 }
 
@@ -220,11 +220,11 @@ async fn the_closing_chunk_never_pushes_a_queued_chunk_out() {
     let work = Arc::new(WorkQueue::default());
     let (events, _heard) = mpsc::channel(8);
     let ready = AtomicBool::new(true);
-    work.push(chunk(1), Limit::Chunks(QUEUED_CHUNKS));
-    work.push(chunk(2), Limit::Chunks(QUEUED_CHUNKS));
+    work.push(chunk(1), Limit::Waiting(WAITING_SAMPLES));
+    work.push(chunk(2), Limit::Waiting(WAITING_SAMPLES));
     DecodeQueue::new(work.clone(), &events, &ready).push_end();
     work.close();
-    let queued: Vec<DecodeChunk> = std::iter::from_fn(|| work.next()).collect();
+    let queued = queued(&work);
     let starts: Vec<u64> = queued.iter().map(|chunk| chunk.start_ms).collect();
     assert_eq!(starts, [1, 2, 0]);
     assert!(queued[2].samples.is_empty() && queued[2].speech_final);
@@ -235,7 +235,7 @@ async fn a_closing_marker_takes_no_place_from_speech() {
     let work = Arc::new(WorkQueue::default());
     let (events, _heard) = mpsc::channel(8);
     let ready = AtomicBool::new(true);
-    let limit = Limit::Chunks(QUEUED_CHUNKS);
+    let limit = Limit::Waiting(WAITING_SAMPLES);
     assert!(!work.push(chunk(1), limit));
     DecodeQueue::new(work.clone(), &events, &ready).push_end();
     // One chunk of speech is waiting, so there is room for a second.
@@ -243,7 +243,7 @@ async fn a_closing_marker_takes_no_place_from_speech() {
     // The third pushes out the oldest speech, and the marker stays.
     assert!(work.push(chunk(3), limit));
     work.close();
-    let queued: Vec<DecodeChunk> = std::iter::from_fn(|| work.next()).collect();
+    let queued = queued(&work);
     let starts: Vec<u64> = queued.iter().map(|chunk| chunk.start_ms).collect();
     assert_eq!(starts, [0, 2, 3]);
     assert!(queued[0].samples.is_empty() && queued[0].speech_final);
@@ -330,7 +330,7 @@ async fn behind_a_closing_marker_the_oldest_speech_goes_and_the_marker_stays() {
     let work = Arc::new(WorkQueue::default());
     let (events, _heard) = mpsc::channel(8);
     let ready = AtomicBool::new(true);
-    let limit = Limit::Chunks(QUEUED_CHUNKS);
+    let limit = Limit::Waiting(WAITING_SAMPLES);
     DecodeQueue::new(work.clone(), &events, &ready).push_end();
     assert!(!work.push(chunk(1), limit));
     assert!(!work.push(chunk(2), limit));
@@ -343,13 +343,66 @@ fn secs(seconds: usize) -> Vec<f32> {
     vec![0.1; seconds * 16_000]
 }
 
+/// Six seconds, so two may wait and a third pushes the oldest out, and no two fit one window.
 fn chunk(start_ms: u64) -> DecodeChunk {
-    DecodeChunk { samples: vec![0.1], start_ms, speech_final: false }
+    DecodeChunk { samples: secs(6), start_ms, speech_final: false }
+}
+
+/// The chunks waiting for the worker, before it reads any of them together.
+fn queued(work: &WorkQueue) -> Vec<DecodeChunk> {
+    work.state.lock().unwrap().chunks.drain(..).collect()
 }
 
 fn queued_starts(work: &WorkQueue) -> Vec<u64> {
+    queued(work).iter().map(|chunk| chunk.start_ms).collect()
+}
+
+/// What the worker reads, as (start, samples, whether it closes the utterance).
+fn reads(chunks: Vec<DecodeChunk>) -> Vec<(u64, usize, bool)> {
+    let work = WorkQueue::default();
+    for chunk in chunks {
+        work.push(chunk, Limit::Waiting(usize::MAX));
+    }
     work.close();
-    std::iter::from_fn(|| work.next()).map(|chunk| chunk.start_ms).collect()
+    std::iter::from_fn(|| work.next())
+        .map(|chunk| (chunk.start_ms, chunk.samples.len(), chunk.speech_final))
+        .collect()
+}
+
+#[test]
+fn speech_that_waits_is_read_together_up_to_one_window() {
+    let said = |start_ms, seconds, speech_final| DecodeChunk {
+        samples: secs(seconds),
+        start_ms,
+        speech_final,
+    };
+    // Four chunks a slow computer would read one by one. The fourth would not fit the window.
+    let waiting = vec![
+        said(0, 3, false),
+        said(3_000, 4, true),
+        said(8_000, 2, false),
+        said(10_000, 3, true),
+    ];
+    assert_eq!(reads(waiting), [(0, 10 * 16_000, false), (10_000, 3 * 16_000, true)]);
+    // Said long after, or timed before: a new chunk of its own.
+    assert_eq!(reads(vec![said(0, 3, true), said(9_000, 3, true)]).len(), 2);
+    assert_eq!(reads(vec![said(5_000, 3, true), said(0, 3, true)]).len(), 2);
+    // The empty chunk that closes an utterance closes it here too, and isn't read alone.
+    let end = DecodeChunk { samples: Vec::new(), start_ms: 0, speech_final: true };
+    assert_eq!(reads(vec![said(0, 3, false), end]), [(0, 3 * 16_000, true)]);
+}
+
+#[test]
+fn the_quiet_between_two_chunks_is_kept_when_they_are_read_together() {
+    let work = WorkQueue::default();
+    for start_ms in [0, 1_500] {
+        let samples = secs(1);
+        work.push(DecodeChunk { samples, start_ms, speech_final: true }, Limit::Waiting(usize::MAX));
+    }
+    let read = work.next().expect("both were queued").samples;
+    assert_eq!(read.len(), 40_000);
+    assert!(read[16_000..24_000].iter().all(|sample| *sample == 0.0));
+    assert!(read[24_000..].iter().all(|sample| *sample > 0.0));
 }
 
 #[tokio::test]
@@ -370,8 +423,8 @@ async fn stopping_keeps_the_last_chunk_even_when_the_queue_is_full() {
     let work = Arc::new(WorkQueue::default());
     let (events, mut heard) = mpsc::channel(8);
     let ready = AtomicBool::new(true);
-    work.push(chunk(1), Limit::Chunks(QUEUED_CHUNKS));
-    work.push(chunk(2), Limit::Chunks(QUEUED_CHUNKS));
+    work.push(chunk(1), Limit::Waiting(WAITING_SAMPLES));
+    work.push(chunk(2), Limit::Waiting(WAITING_SAMPLES));
     collect(&mut closed_audio(), &mut Chunks::new(), work.clone(), &events, &ready).await;
     let mut starts = Vec::new();
     let mut last = None;
@@ -392,18 +445,18 @@ fn a_full_queue_drops_the_oldest_chunk_and_says_so_once_a_minute() {
     let (events, mut heard) = mpsc::channel(8);
     let ready = AtomicBool::new(true);
     let mut queue = DecodeQueue::new(work.clone(), &events, &ready);
-    queue.push(&[0.1], 0, false);
-    queue.push(&[0.1], 100, false);
+    queue.push(&secs(6), 0, false);
+    queue.push(&secs(6), 100, false);
     assert!(heard.try_recv().is_err());
-    queue.push(&[0.1], 200, false);
+    queue.push(&secs(6), 200, false);
     assert!(matches!(
         heard.try_recv(),
         Ok(TranscriptEvent::Missed(message)) if message.contains("older speech")
     ));
     // The worker takes the oldest left, then the queue fills and drops again.
     assert_eq!(work.next().map(|chunk| chunk.start_ms), Some(100));
-    queue.push(&[0.1], 300, false);
-    queue.push(&[0.1], 400, false);
+    queue.push(&secs(6), 300, false);
+    queue.push(&secs(6), 400, false);
     assert!(heard.try_recv().is_err());
     drop(queue);
     assert_eq!(queued_starts(&work), [300, 400]);
@@ -419,8 +472,8 @@ fn whisper_notices_about_lost_speech_are_never_connection_errors() {
         queue.push(&secs(5), start * 100, false);
     }
     ready.store(true, Ordering::Release);
-    queue.push(&[0.1], 500, false);
-    queue.push(&[0.1], 600, false);
+    queue.push(&secs(6), 500, false);
+    queue.push(&secs(6), 600, false);
     while let Ok(event) = heard.try_recv() {
         assert!(matches!(event, TranscriptEvent::Missed(_)), "{event:?}");
     }
@@ -437,13 +490,13 @@ fn chunks_lost_while_the_model_loads_are_reported_once_it_is_ready() {
     }
     assert!(heard.try_recv().is_err(), "a loss before Connected should wait for the model");
     ready.store(true, Ordering::Release);
-    queue.push(&[0.1], 500, false);
+    queue.push(&secs(6), 500, false);
     assert!(matches!(
         heard.try_recv(),
         Ok(TranscriptEvent::Missed(message)) if message.contains("still loading")
     ));
     // The backlog that is left is not over the limit, so nothing else is told.
-    queue.push(&[0.1], 600, false);
+    queue.push(&secs(6), 600, false);
     assert!(heard.try_recv().is_err());
 }
 
@@ -464,7 +517,7 @@ fn speech_said_while_the_model_loads_is_kept_for_when_it_is_up() {
 }
 
 #[test]
-fn the_loading_backlog_is_decoded_whole_and_the_two_chunk_limit_starts_after_it() {
+fn the_loading_backlog_is_decoded_whole_and_the_limit_starts_after_it() {
     let work = Arc::new(WorkQueue::default());
     let (events, mut heard) = mpsc::channel(8);
     let ready = AtomicBool::new(false);
@@ -473,11 +526,11 @@ fn the_loading_backlog_is_decoded_whole_and_the_two_chunk_limit_starts_after_it(
         queue.push(&secs(5), start * 100, false);
     }
     ready.store(true, Ordering::Release);
-    queue.push(&[0.1], 400, false);
-    queue.push(&[0.1], 500, false);
+    queue.push(&secs(6), 400, false);
+    queue.push(&secs(6), 500, false);
     assert!(heard.try_recv().is_err(), "nothing was lost yet");
     // A third new chunk is over the limit. The oldest new one goes, not the backlog.
-    queue.push(&[0.1], 600, false);
+    queue.push(&secs(6), 600, false);
     assert!(matches!(
         heard.try_recv(),
         Ok(TranscriptEvent::Missed(message)) if message.contains("fell behind")
@@ -492,14 +545,14 @@ fn a_backlog_the_worker_has_decoded_no_longer_counts() {
     let (events, mut heard) = mpsc::channel(8);
     let ready = AtomicBool::new(false);
     let mut queue = DecodeQueue::new(work.clone(), &events, &ready);
-    queue.push(&[0.1], 0, false);
-    queue.push(&[0.1], 100, false);
+    queue.push(&secs(6), 0, false);
+    queue.push(&secs(6), 100, false);
     ready.store(true, Ordering::Release);
-    queue.push(&[0.1], 200, false);
+    queue.push(&secs(6), 200, false);
     assert_eq!(work.next().map(|chunk| chunk.start_ms), Some(0));
     assert_eq!(work.next().map(|chunk| chunk.start_ms), Some(100));
-    queue.push(&[0.1], 300, false);
-    queue.push(&[0.1], 400, false);
+    queue.push(&secs(6), 300, false);
+    queue.push(&secs(6), 400, false);
     assert!(matches!(heard.try_recv(), Ok(TranscriptEvent::Missed(_))));
     drop(queue);
     assert_eq!(queued_starts(&work), [300, 400]);
@@ -512,7 +565,7 @@ fn falling_behind_is_told_once_and_not_for_every_chunk_skipped() {
     let ready = AtomicBool::new(true);
     let mut queue = DecodeQueue::new(work.clone(), &events, &ready);
     for start in 0..6 {
-        queue.push(&[0.1], start * 100, false);
+        queue.push(&secs(6), start * 100, false);
     }
     assert!(matches!(heard.try_recv(), Ok(TranscriptEvent::Missed(_))));
     assert!(heard.try_recv().is_err(), "one notice for four chunks skipped");
@@ -528,12 +581,12 @@ fn a_notice_that_did_not_fit_the_channel_is_sent_again() {
     let ready = AtomicBool::new(true);
     let mut queue = DecodeQueue::new(work, &events, &ready);
     for start in 0..3 {
-        queue.push(&[0.1], start * 100, false);
+        queue.push(&secs(6), start * 100, false);
     }
     // The channel was full, so the notice was lost and must not hold the next back.
     assert!(queue.behind_told.is_none());
     assert!(matches!(heard.try_recv(), Ok(TranscriptEvent::UtteranceEnd)));
-    queue.push(&[0.1], 300, false);
+    queue.push(&secs(6), 300, false);
     assert!(queue.behind_told.is_some());
     assert!(matches!(
         heard.try_recv(),
@@ -597,7 +650,7 @@ fn a_waiting_start_makes_the_old_worker_drop_its_queue_and_say_how_much() {
     for start in 0..3 {
         work.push(
             DecodeChunk { samples: secs(5), start_ms: start, speech_final: false },
-            Limit::Chunks(usize::MAX),
+            Limit::Waiting(usize::MAX),
         );
     }
     // The worker is on the first chunk when a new session starts waiting.
@@ -792,7 +845,7 @@ fn with_no_start_waiting_the_stop_decodes_everything_queued() {
     let guard = slot.try_take().unwrap();
     let work = WorkQueue::default();
     for start in 0..3 {
-        work.push(chunk(start), Limit::Chunks(usize::MAX));
+        work.push(chunk(start), Limit::Waiting(usize::MAX));
     }
     work.close();
     let mut seen = Vec::new();
