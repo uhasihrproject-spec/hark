@@ -905,7 +905,7 @@ if(window.visualViewport){window.visualViewport.addEventListener("resize",fit);w
 /* Only through the relay: a browser lends its microphone to an https page alone, and the page
    Hark serves on the church Wi-Fi is plain http. The microphone stays open while the phone
    offers itself, but sound leaves it only while Hark listens, which the relay says. */
-var M={want:false,open:false,held:false,on:false,gen:0,n:0,fails:0,sound:0,ws:null,ctx:null,track:null,tick:0,retry:0,said:""};
+var M={id:Math.random().toString(36).slice(2)+Date.now().toString(36),again:false,want:false,open:false,held:false,on:false,gen:0,n:0,fails:0,sound:0,ws:null,ctx:null,track:null,tick:0,retry:0,said:""};
 var MIC_NO={NotAllowedError:"This phone didn't let the page use its microphone. Allow it in the browser's settings, then try again.",NotFoundError:"This phone has no microphone the page can use.",NotReadableError:"Another app is using this phone's microphone. Close that app, then try again."};
 /* Runs in the browser's sound thread, so it can use nothing from this page. It brings the sound
    to 16 kHz and packs each tenth of a second as crates/audio/src/phone.rs reads it: a version,
@@ -961,13 +961,14 @@ function micSound(){
     }
   });
 }
-function micOn(){
+/* `again` is true when the page comes back by itself, so the relay keeps the phone chosen since. */
+function micOn(again){
   if(M.want)return;
   if(!S.host){note("The booth has to turn on “Work on mobile data & guest Wi-Fi” in Hark first. Then enter a new code here.");return}
   var A=window.AudioContext||window.webkitAudioContext,md=navigator.mediaDevices;
   if(!A||!window.AudioWorkletNode||!md||!md.getUserMedia){note("This browser can't share its microphone. Open this page in Chrome or Safari.");return}
   var gen=++M.gen,ctx,url;
-  M.want=true;M.open=M.held=M.on=false;M.fails=0;S.note=null;
+  M.want=true;M.again=again===true;M.open=M.held=M.on=false;M.fails=0;S.note=null;
   /* Made inside the tap: an iPhone gives no sound to a page that starts it later. */
   try{ctx=M.ctx=new A();if(ctx.resume)ctx.resume().catch(function(){})}catch(e){micOff();micNote();return}
   render();
@@ -1000,7 +1001,7 @@ function micOff(msg){
 /* After a call or a locked screen. The phone may only have paused the sound, or ended it for good. */
 function micAgain(){
   if(!M.want)return;
-  if(M.track&&M.track.readyState==="ended"){micOff();micOn();return}
+  if(M.track&&M.track.readyState==="ended"){var again=M.again;micOff();micOn(again);return}
   if(M.ctx&&M.ctx.resume)M.ctx.resume().catch(function(){});
 }
 function micLeave(){var ws=M.ws;M.ws=null;if(ws){ws.onopen=ws.onmessage=ws.onclose=null;try{ws.close()}catch(e){}}}
@@ -1008,16 +1009,16 @@ function micJoin(gen){
   if(gen!==M.gen)return;
   var ws=M.ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/v1/mic?host="+encodeURIComponent(S.host));
   M.heard=M.pinged=Date.now();
-  ws.onopen=function(){ws.send(JSON.stringify({type:"hello",key:S.key}))};
+  ws.onopen=function(){ws.send(JSON.stringify({type:"hello",key:S.key,id:M.id,again:M.again}))};
   ws.onmessage=function(e){
     M.heard=Date.now();
     var j;try{j=JSON.parse(e.data)}catch(x){return}
     if(!j||j.type!=="mic")return;
-    M.open=true;M.fails=0;M.on=j.on===true;render();
+    M.open=M.again=true;M.fails=0;M.on=j.on===true;render();
   };
   ws.onclose=function(e){
     if(e.code===4001)micOff("Hark didn't know this phone. Enter a new code from the booth.");
-    else if(e.code===4004)micOff("Another phone is the microphone now.");
+    else if(e.code===4004)micOff("Another phone took over as the microphone.");
     else micDropped(gen);
   };
 }

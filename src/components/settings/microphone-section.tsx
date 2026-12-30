@@ -9,7 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
-import { micTest, switchToDefaultMic, useMicCheck, useMicTest } from "@/engine/mic"
+import { micTest, phoneWaits, switchToDefaultMic, useMicCheck, useMicTest } from "@/engine/mic"
 import { all } from "@/engine/tauri"
 import { litBars } from "@/lib/level"
 import { openSettings } from "@/lib/settings-dialog"
@@ -164,7 +164,7 @@ function PhoneHint() {
     <p className="text-compact text-text-2">
       {phoneReady ? (
         chosen ? (
-          "The phone sends sound only while Hark listens. Its page must stay open."
+          "The phone sends sound only while Hark listens or you test it. Its page must stay open."
         ) : (
           "A phone is ready. Choose Preacher's phone to listen to it."
         )
@@ -241,6 +241,7 @@ function bindMeter(el: HTMLDivElement | null) {
   const bar = el.querySelector<HTMLElement>("[role=meter]")!
   const spans = Array.from(bar.children).filter((c) => c.tagName === "SPAN") as HTMLElement[]
   const lines = el.querySelectorAll<HTMLElement>("[data-hearing-status]")
+  const saysWaiting = Array.from(lines).some((l) => l.dataset.hearingStatus === "waiting")
   let shown = -1
   let heardAt = -Infinity
   let said = ""
@@ -256,9 +257,11 @@ function bindMeter(el: HTMLDivElement | null) {
   const status = () => {
     const now = useMicCheck.getState().failed
       ? "failed"
-      : performance.now() - heardAt < HEARD_FOR_MS
-        ? "hearing"
-        : "quiet"
+      : saysWaiting && phoneWaits()
+        ? "waiting"
+        : performance.now() - heardAt < HEARD_FOR_MS
+          ? "hearing"
+          : "quiet"
     if (now === said) return
     said = now
     lines.forEach((line) => (line.hidden = line.dataset.hearingStatus !== now))
@@ -269,6 +272,7 @@ function bindMeter(el: HTMLDivElement | null) {
   return all([
     useAudioStore.subscribe((s) => paint(s.level.rms)),
     useMicCheck.subscribe(status),
+    useSettingsStore.subscribe(status),
     () => window.clearInterval(timer),
   ])
 }
@@ -311,6 +315,9 @@ export function MicMeter({ small = false, words }: { small?: boolean; words?: Me
           >
             <TriangleAlertIcon className="size-4" aria-hidden />
             Not hearing anything
+          </span>
+          <span data-hearing-status="waiting" hidden className="text-text-2">
+            Press Test mic to check it
           </span>
           <span
             data-hearing-status="failed"
@@ -376,6 +383,9 @@ export function MicWave({ head, quiet }: { head: ReactNode; quiet: string }) {
           </span>
           <span data-hearing-status="quiet" hidden className="text-text-3">
             {quiet}
+          </span>
+          <span data-hearing-status="waiting" hidden className="text-text-3">
+            You'll try it in a later step
           </span>
           <span
             data-hearing-status="failed"

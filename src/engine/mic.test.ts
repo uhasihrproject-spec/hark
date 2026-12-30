@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { useSettingsDialogStore } from "@/lib/settings-dialog"
 import { RESUME_WITHIN_MS, isRunning } from "@/lib/sermon-timer"
 import { useDetectionStore } from "@/stores/detection-store"
@@ -10,7 +11,14 @@ import { useTranscriptStore } from "@/stores/transcript-store"
 import type { DetectionResult } from "@/types"
 import { startDetectionEvents } from "./detection"
 import { island } from "./island"
-import { micTest, startMicWatch, switchToDefaultMic, useMicCheck, useMicTest } from "./mic"
+import {
+  micTest,
+  phoneWaits,
+  startMicWatch,
+  switchToDefaultMic,
+  useMicCheck,
+  useMicTest,
+} from "./mic"
 import { notify } from "./notify"
 import { sermon, startSermonLoop } from "./sermon"
 import { sermonTimer } from "./sermon-timer"
@@ -783,6 +791,36 @@ describe("mic watch", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("never turns the phone's sound on for the level meter, only for a test or the service", async () => {
+    useSettingsStore.setState({ audioDeviceId: PHONE_MIC })
+    cleanups.push(startMicWatch())
+    expect(sent("start_mic_check")).toHaveLength(0)
+    expect(phoneWaits()).toBe(true)
+
+    await micTest.start()
+    expect(mics()).toEqual([PHONE_MIC])
+    expect(phoneWaits()).toBe(false)
+    await micTest.stop()
+    await tick()
+    expect(sent("start_mic_check")).toHaveLength(0)
+    expect(phoneWaits()).toBe(true)
+  })
+
+  it("closes the mic check when the phone is chosen, and opens it again for a mic of the computer", () => {
+    cleanups.push(startMicWatch())
+    expect(sent("start_mic_check")).toHaveLength(1)
+    useSettingsStore.setState({ audioDeviceId: PHONE_MIC })
+    expect(sent("start_mic_check")).toHaveLength(1)
+    expect(sent("stop_mic_check")).toHaveLength(1)
+
+    useSettingsStore.setState({ audioDeviceId: "mic-2" })
+    expect(sent("start_mic_check").map(([, args]) => args?.deviceId)).toEqual(["mic-1", "mic-2"])
+    // One open mic to another only replaces the check.
+    useSettingsStore.setState({ audioDeviceId: "mic-3" })
+    expect(sent("start_mic_check")).toHaveLength(3)
+    expect(sent("stop_mic_check")).toHaveLength(1)
   })
 
   it("keeps the mic off when Sermon goes off while a mic change restarts its listening", async () => {

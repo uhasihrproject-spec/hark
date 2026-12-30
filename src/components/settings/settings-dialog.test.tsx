@@ -217,7 +217,15 @@ describe("SettingsDialog", () => {
     })
     expect(region().textContent).toContain("A phone is ready. Choose Preacher's phone")
     act(() => useSettingsStore.getState().setAudioDeviceId(PHONE_MIC))
-    expect(region().textContent).toContain("The phone sends sound only while Hark listens.")
+    expect(region().textContent).toContain(
+      "The phone sends sound only while Hark listens or you test it.",
+    )
+    // It sends nothing yet, so a quiet meter is not a fault.
+    const line = (name: string) =>
+      region().querySelector<HTMLElement>(`[data-hearing-status=${name}]`)!
+    expect(line("waiting").textContent).toBe("Press Test mic to check it")
+    expect(line("waiting").hidden).toBe(false)
+    expect(line("quiet").hidden).toBe(true)
 
     act(() => useRemoteStore.setState({ micReady: false }))
     expect(region().textContent).toContain("Hark can't reach the phone.")
@@ -233,7 +241,7 @@ describe("SettingsDialog", () => {
     const status = dialog()
       .querySelector<HTMLElement>("[role=meter]")!
       .parentElement!.parentElement!.querySelector<HTMLElement>("[role=status]")!
-    const [yes, no, failed] = status.querySelectorAll<HTMLElement>("[data-hearing-status]")
+    const [yes, no, , failed] = status.querySelectorAll<HTMLElement>("[data-hearing-status]")
     expect(yes.textContent).toBe("Hearing you")
     expect(yes.hidden).toBe(false)
     expect(no.textContent).toBe("Not hearing anything")
