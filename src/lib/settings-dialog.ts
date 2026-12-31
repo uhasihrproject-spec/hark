@@ -14,6 +14,7 @@ export const SETTINGS_SECTIONS = [
   "bible",
   "detection",
   "words",
+  "sound",
   "remote",
   "ndi",
   "cloud",
@@ -84,7 +85,7 @@ export const useSettingsDialogStore = create<SettingsDialogState>((set, get) => 
   },
   setActiveSection: (activeSection) => {
     set({ activeSection, changingKey: null })
-    if (activeSection === "audio") void refreshDevices()
+    if (activeSection === "audio" || activeSection === "sound") void refreshDevices()
   },
 }))
 

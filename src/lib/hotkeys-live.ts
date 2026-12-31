@@ -124,6 +124,7 @@ export function shortcutList(bindings: Bindings): Shortcut[] {
     ...GIVES_WAY.filter(k).map((id) => ({ label: ACTIONS[id].label, keys: k(id) })),
     { label: ACTIONS.openAlert.label, keys: k("openAlert") },
     { label: ACTIONS.removeAlert.label, keys: k("removeAlert") },
+    { label: ACTIONS.soundBackground.label, keys: k("soundBackground") },
     { label: ACTIONS.sermon.label, keys: k("sermon") },
     { label: "Find a hymn or song", keys: k("findSong") },
     { label: "Open the Bible", keys: k("openBible") },

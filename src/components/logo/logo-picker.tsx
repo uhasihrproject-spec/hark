@@ -35,7 +35,12 @@ const NONE: Record<Kind, string> = {
   video: "No videos yet",
   deck: "No presentations yet",
 }
-const KIND_NAMES = { image: "Picture", video: "Video", deck: "Presentation" }
+const KIND_NAMES = {
+  image: "Picture",
+  video: "Video",
+  deck: "Presentation",
+  sound: "Sound background",
+}
 
 const kindOf = (item: LogoItem) => (item.deck ? "deck" : item.media.kind)
 const addedAt = (item: LogoItem) => (item.deck ? item.deck.createdAt : (item.media.addedAt ?? 0))

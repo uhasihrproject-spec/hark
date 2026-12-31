@@ -14,6 +14,7 @@
 import type { BroadcastTheme, VerseRenderData, MediaItem, Slide, CountdownState } from "@/types"
 import type { LogoUp } from "@/lib/logo"
 import type { TransitionSpec } from "@/types/transition"
+import type { SoundLight } from "@/types/sound-background"
 import type { StateCreator } from "zustand"
 
 /** Which per-type default a broadcast theme is. The live output picks themes by this. */
@@ -77,6 +78,8 @@ export interface ProgramState {
   programForegroundKey: string | null
   /** Transition resolved for the live program. Slide wins over theme, theme over global. */
   programTransition: TransitionSpec
+  /** The light that moves with the music behind what is on screen, or null for none. */
+  programSound: SoundLight | null
   /** Click-to-build cursor: how many of the live slide's click builds are revealed. */
   programBuildStep: number
   take: () => void

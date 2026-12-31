@@ -10,6 +10,14 @@ export {
   pickThemeForKind,
   programTheme,
 } from "./broadcast/output"
+export {
+  behindItem,
+  behindTheme,
+  behindWords,
+  lightOver,
+  soundFor,
+  type Behind,
+} from "./broadcast/sound"
 export { comeBack } from "./broadcast/playback"
 export { clearTrouble, countdownGone, STEP_OFF_AIR } from "./broadcast/cover"
 export {

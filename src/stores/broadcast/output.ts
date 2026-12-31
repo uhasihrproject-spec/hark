@@ -10,8 +10,10 @@ import { slideFrameKeys } from "@/lib/slide-frame"
 import { useSettingsStore } from "@/stores/settings-store"
 import { BLACK_TRANSITION } from "@/types/transition"
 import type { TransitionSpec } from "@/types/transition"
+import type { SoundLight } from "@/types/sound-background"
 import { hasVerseText, isCleared } from "./on-air"
 import type { BroadcastState, ThemeKind } from "./state"
+import { soundFor } from "./sound"
 
 /** The default broadcast theme for a content kind. Scripture is the fallback. */
 export function pickThemeForKind(
@@ -64,6 +66,8 @@ interface Frame {
   foregroundKey: string | null
   transition: TransitionSpec
   buildStep: number
+  /** The light that moves with the music, or null for none. */
+  sound: SoundLight | null
 }
 
 /** The media last sent to the output, as `id|src`, or null. */
@@ -272,7 +276,8 @@ export function heldFrame(
 export function programFrame(s: BroadcastState, theme: BroadcastTheme): Frame {
   if (s.logoUp) {
     const logo = logoFrame(s.logoUp)
-    return { theme, verse: null, countdown: null, cleared: false, held: heldFrame(s), ...logo }
+    const none = { verse: null, countdown: null, cleared: false, sound: null }
+    return { theme, ...none, held: heldFrame(s), ...logo }
   }
   const cleared = isCleared(s)
   const keys = deriveProgramFrame(s, theme, useSettingsStore.getState().defaultTransition)
@@ -286,5 +291,6 @@ export function programFrame(s: BroadcastState, theme: BroadcastTheme): Frame {
     ...keys,
     foregroundKey: cleared ? null : keys.foregroundKey,
     buildStep: s.programBuildStep,
+    sound: soundFor(s, theme),
   }
 }

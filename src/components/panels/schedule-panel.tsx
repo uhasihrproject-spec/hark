@@ -13,6 +13,7 @@ import { cn, REVEAL_IN_ROW } from "@/lib/utils"
 import {
   BookOpenIcon,
   MusicIcon,
+  AudioWaveformIcon,
   ImageIcon,
   FilmIcon,
   PresentationIcon,
@@ -28,6 +29,8 @@ import { usePresentationStore } from "@/stores/presentation-store"
 import { useBibleStore } from "@/stores/bible-store"
 import { isCleared, isLogoUp } from "@/stores/broadcast-store"
 import { useReachesRoom } from "@/stores/reaches-room"
+import { useSettingsStore } from "@/stores/settings-store"
+import { COLOUR_NAMES, LOOK_NAMES, soundMedia } from "@/lib/sound-background"
 import { translationAbbrev } from "@/lib/verse-item"
 import { visibleSlides } from "@/lib/presentation-migrate"
 import { pressesRow, stepOff } from "@/engine/key-focus"
@@ -88,6 +91,8 @@ function rowMenu(id: string, row: HTMLElement) {
   }
 }
 
+const MEDIA_ICONS = { image: ImageIcon, video: FilmIcon, sound: AudioWaveformIcon }
+
 /** Memoised, since every Show and every row picked would draw the whole service again. */
 const ScheduleRow = memo(function ScheduleRow({
   item,
@@ -123,9 +128,7 @@ const ScheduleRow = memo(function ScheduleRow({
     item.kind === "song"
       ? MusicIcon
       : item.kind === "media"
-        ? item.media.kind === "video"
-          ? FilmIcon
-          : ImageIcon
+        ? MEDIA_ICONS[item.media.kind]
         : item.kind === "presentation"
           ? PresentationIcon
           : BookOpenIcon
@@ -142,9 +145,14 @@ const ScheduleRow = memo(function ScheduleRow({
       ? translationAbbrev(item.verses[0]?.translation_id, item.translation)
       : undefined,
   )
+  const sound = useSettingsStore((s) =>
+    s.soundBackground
+      ? `${LOOK_NAMES[s.soundLook]} · ${COLOUR_NAMES[s.soundColours]}`
+      : "Off in Settings",
+  )
   const summary = useSummaryRowMeta(item.kind === "presentation" ? item.presentationId : null)
   const meta: { text: string; title?: string } =
-    summary ?? itemMeta(item, deckSlides ? visibleSlides(deckSlides).length : 0, translation)
+    summary ?? itemMeta(item, deckSlides ? visibleSlides(deckSlides).length : 0, translation, sound)
 
   return (
     <div
@@ -306,6 +314,7 @@ function itemMeta(
   item: ScheduleItem,
   deckSlides: number,
   translation: string | undefined,
+  sound: string,
 ): { text: string; title?: string } {
   if (item.kind === "scripture") {
     return { text: translation ? `Scripture · ${translation}` : "Scripture" }
@@ -322,6 +331,7 @@ function itemMeta(
   }
   const { media } = item
   if (media.kind === "image") return { text: "Image" }
+  if (media.kind === "sound") return { text: sound }
   // Only a trimmed video knows its length without loading the file.
   return media.outPoint != null
     ? { text: `Video · ${clock(media.outPoint - (media.inPoint ?? 0))}` }
@@ -332,6 +342,7 @@ export function SchedulePanel() {
   const items = useScheduleStore((s) => s.items)
   const drop = useScheduleDrop()
   const canAddSummary = useCanAddSummary()
+  const canAddSound = useSettingsStore((s) => s.soundBackground)
   const activeItemId = useScheduleStore((s) => s.activeItemId)
   const liveItemId = useScheduleStore((s) => s.liveItem?.id ?? null)
   // A row is red only while Program shows its current content. Detection can
@@ -372,6 +383,12 @@ export function SchedulePanel() {
               <DropdownMenuItem onSelect={() => summaryDeck.add()}>
                 <PresentationIcon />
                 Add sermon summary
+              </DropdownMenuItem>
+            )}
+            {canAddSound && (
+              <DropdownMenuItem onSelect={() => useScheduleStore.getState().addMedia(soundMedia())}>
+                <AudioWaveformIcon />
+                Add sound background
               </DropdownMenuItem>
             )}
             <DropdownMenuItem disabled={items.length === 0} onSelect={clearSchedule}>

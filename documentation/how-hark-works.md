@@ -21,11 +21,11 @@ Four rules shape the whole layout:
 
 The reference frame is 1440 x 900. Pieces sit on a light grey canvas with 16 px margins and 10 px gaps between them. The default desk ("Main") has three columns:
 
-| Column | Width | Pieces, top to bottom |
-|---|---|---|
-| Left | 294 | Schedule, Transcript |
-| Middle | 800 | Live captions, Preview and On screen side by side, Search, Slides |
-| Right | 294 | Heard today, full height |
+| Column | Width | Pieces, top to bottom                                             |
+| ------ | ----- | ----------------------------------------------------------------- |
+| Left   | 294   | Schedule, Transcript                                              |
+| Middle | 800   | Live captions, Preview and On screen side by side, Search, Slides |
+| Right  | 294   | Heard today, full height                                          |
 
 The top bar runs across the top. Pieces start at y 90 and end at y 884.
 
@@ -39,7 +39,7 @@ From left to right:
 - **Name and date.** "Hark" over today's date. A window under 1280 px wide leaves them out.
 - **Desk button.** Shows the active desk, like "Main". It opens the desk menu with thumbnails, Alt+1 to Alt+9 shortcuts, Edit layout (Alt+E), New desk and Manage desks.
 - **The island**, centred. See the next section.
-- **More, Remote, Blank, Clear and Logo, Screens and the Settings gear**, on the right. More holds the countdown, the theme designer and the Light or Booth switch. Remote shows while the phone server runs, with how many phones are connected. Blank, Clear and Logo are one group, and the white one is in use. In a window under 1440 pixels wide they are icons, and under 1280 Settings moves into More.
+- **More, Remote, the sound background, Blank, Clear and Logo, Screens and the Settings gear**, on the right. More holds the countdown, the theme designer and the Light or Booth switch. Remote shows while the phone server runs, with how many phones are connected. The sound background button shows while its setting is on. Blank, Clear and Logo are one group, and the white one is in use. In a window under 1440 pixels wide they are icons, and under 1280 Settings moves into More.
 
 In edit mode the right side becomes Blank, Clear and Logo, Add piece and Done. The three stay there in every mode so the operator can cover the room in a hurry.
 
@@ -55,18 +55,18 @@ At rest it has three parts:
 
 The island is as wide as what it holds, and sits centred in the top bar. In a narrow window it gives up its words first. The Sermon button and what's on air go last.
 
-| State | What it shows |
-|---|---|
-| Off | The mic is off. The room status still shows. |
-| Listening | The normal resting state. |
-| On air | Something is in the room. While its words are cleared, the title reads "Words cleared", and while your logo is up it reads "Logo". |
-| Blank | The room screens are blanked. |
-| Heard | Hark heard a verse, a hymn number or a song title. The island opens into a card under the status row: reference, a pager when there are several, a countdown, a quote of up to three lines, and Not now, Preview and Show (Shift+Enter). For a hymn, the reference reads "Hymn 250" and the quote holds the title and first line. See [Hymns and songs](#hymns-and-songs). |
-| Shown | Brief confirmation after Show. |
-| Problem | Amber, never red. For example "Not hearing", with "Nothing heard since 10:44", a Glacier "Fix mic" button and a Hide pill. |
-| Problem collapsed | After Hide, the status row names the problem in amber, with a Details button, until it's fixed. |
-| Notice | A short message that doesn't need action. |
-| Editing | "Editing Main" with Undo. Listening and the clock stay visible. |
+| State             | What it shows                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Off               | The mic is off. The room status still shows.                                                                                                                                                                                                                                                                                                                               |
+| Listening         | The normal resting state.                                                                                                                                                                                                                                                                                                                                                  |
+| On air            | Something is in the room. While its words are cleared, the title reads "Words cleared", and while your logo is up it reads "Logo".                                                                                                                                                                                                                                         |
+| Blank             | The room screens are blanked.                                                                                                                                                                                                                                                                                                                                              |
+| Heard             | Hark heard a verse, a hymn number or a song title. The island opens into a card under the status row: reference, a pager when there are several, a countdown, a quote of up to three lines, and Not now, Preview and Show (Shift+Enter). For a hymn, the reference reads "Hymn 250" and the quote holds the title and first line. See [Hymns and songs](#hymns-and-songs). |
+| Shown             | Brief confirmation after Show.                                                                                                                                                                                                                                                                                                                                             |
+| Problem           | Amber, never red. For example "Not hearing", with "Nothing heard since 10:44", a Glacier "Fix mic" button and a Hide pill.                                                                                                                                                                                                                                                 |
+| Problem collapsed | After Hide, the status row names the problem in amber, with a Details button, until it's fixed.                                                                                                                                                                                                                                                                            |
+| Notice            | A short message that doesn't need action.                                                                                                                                                                                                                                                                                                                                  |
+| Editing           | "Editing Main" with Undo. Listening and the clock stay visible.                                                                                                                                                                                                                                                                                                            |
 
 When the island opens (Heard or Problem), it drops down over the pieces below it and dims the rest of the window. The pieces don't move.
 
@@ -117,28 +117,29 @@ Logo (L by default) puts your logo up in the room in place of what was there. Pr
 
 These are the keys as Hark ships them (Cmd in place of Ctrl on a Mac). Settings, Shortcuts changes most of them. Space and Enter, Alt+1 to Alt+9 and Escape are fixed.
 
-| Action | Keys |
-|---|---|
-| Show Preview on screen | Space or Enter |
-| Step through what is in Preview | Left / Right |
-| Step through what is on screen | Up / Down |
-| Previous or next schedule item, into Preview | PgUp / PgDn |
-| First or last part on screen | Home or End |
-| Blank screen | B |
-| Clear the words | C |
-| Show your logo | L |
-| Alert the room | A |
-| Remove the alert | Shift+A |
-| Show a heard verse | Shift+Enter |
-| Show the top of Heard today | Alt+Enter (Option on a Mac) |
-| Start or end the sermon | Alt+S |
-| Find a hymn or song | Ctrl+K |
-| Open the Bible | Ctrl+J |
-| Open the library | Ctrl+L |
-| Switch desk | Alt+1 to Alt+9 (Option on a Mac) |
-| Edit the desk, or save the edit | Alt+E |
-| Drop desk changes while editing | Escape |
-| Show all shortcuts | ? |
+| Action                                       | Keys                             |
+| -------------------------------------------- | -------------------------------- |
+| Show Preview on screen                       | Space or Enter                   |
+| Step through what is in Preview              | Left / Right                     |
+| Step through what is on screen               | Up / Down                        |
+| Previous or next schedule item, into Preview | PgUp / PgDn                      |
+| First or last part on screen                 | Home or End                      |
+| Blank screen                                 | B                                |
+| Clear the words                              | C                                |
+| Show your logo                               | L                                |
+| Alert the room                               | A                                |
+| Remove the alert                             | Shift+A                          |
+| Pause or resume the sound background         | M                                |
+| Show a heard verse                           | Shift+Enter                      |
+| Show the top of Heard today                  | Alt+Enter (Option on a Mac)      |
+| Start or end the sermon                      | Alt+S                            |
+| Find a hymn or song                          | Ctrl+K                           |
+| Open the Bible                               | Ctrl+J                           |
+| Open the library                             | Ctrl+L                           |
+| Switch desk                                  | Alt+1 to Alt+9 (Option on a Mac) |
+| Edit the desk, or save the edit              | Alt+E                            |
+| Drop desk changes while editing              | Escape                           |
+| Show all shortcuts                           | ?                                |
 
 ## Hymns and songs
 
@@ -154,12 +155,12 @@ Every hymnal has an on/off switch in Manage hymnals (Library > Songs). A hymnal 
 
 How sure Hark is decides what it's allowed to do:
 
-| Match | How sure | What Hark may do |
-|---|---|---|
-| A hymn number found in the chosen hymnal | 95% | Add it to the schedule. Show it if automatic showing is on. |
-| A title after a cue, word for word | 92% | Same as a hymn number. |
-| A title after a cue, mostly right | 72% | Suggest it only. |
-| A title or first line without a cue | 60–70% | Suggest it only. |
+| Match                                    | How sure | What Hark may do                                            |
+| ---------------------------------------- | -------- | ----------------------------------------------------------- |
+| A hymn number found in the chosen hymnal | 95%      | Add it to the schedule. Show it if automatic showing is on. |
+| A title after a cue, word for word       | 92%      | Same as a hymn number.                                      |
+| A title after a cue, mostly right        | 72%      | Suggest it only.                                            |
+| A title or first line without a cue      | 60–70%   | Suggest it only.                                            |
 
 A suggestion never reaches the room by itself, even if the operator lowers the confidence slider. If a heard hymn is already in the schedule, Hark highlights that item instead of adding it again. The same song won't come up again for 30 seconds, so a preacher repeating "hymn 250" doesn't flood the island.
 
@@ -169,6 +170,18 @@ On screen it uses the same Heard pattern as verses:
 - **Heard today.** Hymns and verses share one list, newest first, with a guess under what was heard for sure just before it. A hymn row shows the number, the title, the time and the hymnal.
 
 Once a hymn is up, the operator steps through its verses with Up and Down or the On screen side of Slides. Stepping stops at the last part, and Slides says what Enter shows next. Hark doesn't follow along with the singing.
+
+## Sound background
+
+While the church sings, a soft light can move with the music on the main screen, over the background and under the words. It's one switch in Settings, off by default, and covers every hymn and song whatever its theme. Verses and slides stay still unless Include verses and slides is on. It never goes over the countdown or anything from Media.
+
+Hark follows only how loud the low, middle and high sounds are. It doesn't use the transcript, and nothing is recorded or sent. It listens on the microphone, or on another input such as the mixer, and only while there is something for the light to do. The light rises with the singing, settles when the music stops and never flashes.
+
+M, or the button beside Blank, pauses it, which leaves the plain background behind the words, and brings it back. Preview and the On screen piece show a still picture of it, since only the room needs it to move. The stage display and NDI don't show it.
+
+Add item can put a Sound background in the schedule. It fills the screen with the light and no words, for a prayer or an offering, and goes through Preview and Show like anything else. While the setting is off it can't be shown, and Preview offers to turn it on.
+
+If the computer can't keep up, the light goes and the island says so, with Try again. If its input goes quiet because it was unplugged, the light settles, the words stay up and the island says which input was lost. Hark never moves to another input by itself.
 
 ## Finding things
 
@@ -239,6 +252,7 @@ Settings opens over the live screen with a list of pages down the left. The sele
 - **Bible version.** Installed Bibles, the one in use, and more to download.
 - **Verse detection.** Automatic showing, the confidence slider (80% is the recommended default), the 2.5 second delay, and whether heard verses and hymns are added to the schedule. Automatic showing covers sure hymn matches too.
 - **Words on screen.** Keep words large moves long text to the next slide instead of shrinking it, and a slider sets the word size from the theme's own to twice as big.
+- **Sound background.** The switch, then its look (Glow, Waves or Rays), its colours (matched to the background, the church's own, or up to four picked here), how strongly it moves, the input it follows, and whether verses and slides get it too.
 - **Remote control.** The phone server switch, the relay switch for mobile data and guest Wi-Fi, a QR and 6-digit code with New code and Disconnect all, how many phones are connected by role, and what the preacher may do. Control pads and scripts sit in a row below with their own switch and the recent commands. See [remote-control.md](remote-control.md).
 - **Video feed.** NDI picture size, frame rate and background.
 - **Hark Cloud.** The Hark Cloud mark and name, then the sign-in, the plan, the church's summary time left this month, invites and which church this computer uses. The summary's own settings are here: on or off, its theme, and a folder to save summaries to.
@@ -278,13 +292,13 @@ The look is called Mono: black rounded cards on a light grey canvas, with the re
 
 Colour has strict jobs:
 
-| Colour | Means | Used for |
-|---|---|---|
-| Red (#FF3B30) | On air | The on-air pill, the On screen outline and chip, the "On air" tag, the red rays on the on-air card. Nothing else. |
+| Colour            | Means                   | Used for                                                                                                            |
+| ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Red (#FF3B30)     | On air                  | The on-air pill, the On screen outline and chip, the "On air" tag, the red rays on the on-air card. Nothing else.   |
 | Glacier (#38D6FF) | Act, or Hark is hearing | Primary buttons, toggles, sliders, the mic level, verse references in the transcript. One Glacier primary per view. |
-| White | Selected | Selected schedule rows, nav items and segments. |
-| Amber | Something's wrong | Errors and warnings, told apart by icon (circle or triangle) and wording. |
-| Greys | Everything else | Delete is a plain button with a bin icon, never red. |
+| White             | Selected                | Selected schedule rows, nav items and segments.                                                                     |
+| Amber             | Something's wrong       | Errors and warnings, told apart by icon (circle or triangle) and wording.                                           |
+| Greys             | Everything else         | Delete is a plain button with a bin icon, never red.                                                                |
 
 Type is Barlow Condensed for piece titles and big numbers, Inter for the interface, and Source Serif 4 for scripture in the room. Body text on operator screens is 14 px, small labels are 13 px, and the smallest details are 11 px. Hit targets are at least 36 px. Everything that opens can be closed with Escape and used from the keyboard with visible focus.
 

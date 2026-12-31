@@ -26,6 +26,7 @@ import {
 import { startKeySteps, stepOnKey } from "./key-steps"
 import { isTyping, overtaken, watchStrayKeys } from "./stray-keys"
 import { sermon } from "./sermon"
+import { toggleSoundBackground } from "./sound-background"
 
 /** Open dialogs and popovers. */
 const DIALOGS = '[role="dialog"],[role="alertdialog"]'
@@ -49,6 +50,7 @@ const DIALOGS = '[role="dialog"],[role="alertdialog"]'
  *   B              blank every screen, or bring them back
  *   C              clear the words and keep the background, or bring them back
  *   L              show the logo, or take it down
+ *   M              pause the sound background, or set it moving again
  *   ⌥1 to ⌥9       go to a desk (fixed)
  *   ⌥S / Alt+S     start or end the sermon
  *   ⌥E             edit the desk, or save the edit
@@ -233,6 +235,9 @@ function runPageAction(action: ActionId, e: KeyboardEvent): void {
   } else if (action === "removeAlert") {
     e.preventDefault()
     if (!e.repeat) removeAlert()
+  } else if (action === "soundBackground") {
+    e.preventDefault()
+    if (!e.repeat) toggleSoundBackground()
   } else if (action === "sermon") {
     e.preventDefault()
     if (!e.repeat) sermon.toggle()

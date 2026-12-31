@@ -1,6 +1,7 @@
 /** What each half of the Slides piece holds. */
 import type { ScheduleItem, ScheduleSlide, Verse } from "@/types"
 import { useBroadcastStore, isCleared, isHeld, isLogoUp, isOnAir } from "@/stores/broadcast-store"
+import { useSettingsStore } from "@/stores/settings-store"
 import { useSlideFit } from "@/hooks/use-slide-fit"
 import { useMemo, useSyncExternalStore, useEffect } from "react"
 import { slidesForItem } from "@/lib/schedule-slides"
@@ -18,6 +19,8 @@ import { totalClickSteps } from "@/lib/element-builds"
 import type { HeldNote, SideView } from "./side"
 import { partsOf, chapterAt, chapterPage, placeOf, titleOf, nameOf, kindWord } from "./parts"
 import { useBindingLabel } from "./side"
+
+const MEDIA_PLACE = { image: "Image", video: "Video", sound: "" }
 
 const EMPTY: Omit<SideView, "status" | "held"> = {
   kind: "none",
@@ -101,7 +104,7 @@ export function usePreviewSide(): SideView {
         kind: mediaHeld ? "media" : "none",
         item,
         title: item.media.name,
-        place: item.media.kind === "image" ? "Image" : "Video",
+        place: MEDIA_PLACE[item.media.kind],
         status: "",
         held: null,
       }
@@ -184,6 +187,9 @@ export function useScreenSide(): SideView {
   const slides = useSlidesOf(liveItem)
   const { chapter, missing } = useChapter(liveItem)
   const next = useNextName()
+  // Enter only says that the sound background is off, while it is.
+  const soundOff = useSettingsStore((s) => !s.soundBackground)
+  const cuedOff = useBroadcastStore((s) => s.previewMedia?.kind === "sound") && soundOff
   // A theme change can repaginate the passage after Take. The live part is
   // only red while Program's frame holds its words.
   const pageIndex = useBroadcastStore((s) => {
@@ -217,8 +223,8 @@ export function useScreenSide(): SideView {
           true,
         )
       if (anything) return none("Something outside the schedule is on screen.", true)
-      if (liveItem) return none("Screen is clear. Enter shows this.")
-      return none("Nothing on screen. Enter shows this.")
+      const state = liveItem ? "Screen is clear." : "Nothing on screen."
+      return none(cuedOff ? state : `${state} Enter shows this.`)
     }
     if (liveItem.kind === "media") {
       return {
@@ -226,7 +232,7 @@ export function useScreenSide(): SideView {
         kind: mediaOnAir ? "media" : "none",
         item: liveItem,
         title: liveItem.media.name,
-        place: liveItem.media.kind === "image" ? "Image" : "Video",
+        place: MEDIA_PLACE[liveItem.media.kind],
         status: "",
         held: null,
       }
@@ -274,5 +280,6 @@ export function useScreenSide(): SideView {
     totalBuilds,
     buildStep,
     next,
+    cuedOff,
   ])
 }

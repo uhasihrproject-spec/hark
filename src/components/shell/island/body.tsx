@@ -1,6 +1,7 @@
 /** The island itself: its shape, and which parts are in it now. */
 import { useRemoteStore } from "@/stores/remote-store"
 import { useDesks } from "@/desks/store"
+import { useSettingsStore } from "@/stores/settings-store"
 import { useState, useCallback } from "react"
 import { cn } from "@/lib/utils"
 import { createPortal } from "react-dom"
@@ -15,10 +16,11 @@ import { HeardCard } from "./heard-card"
  * The widest the status row gets. The top bar keeps a slot this wide, so its
  * sides never run under the island. Below 1280 px the left side is 184 px wide
  * and the right side 200 px, which holds a cover group of three, Screens and
- * More. The phone's Remote button, or Add piece and Done while a desk is
- * edited, needs 252 px there. The top bar's columns use the same numbers, and
- * BESIDE moves the island left to match, so its left edge stays at 208 px. At
- * the 1024 px minimum that leaves 592 px, or 540 px. From 1280 to
+ * More. The phone's Remote button and the sound background's each need 52 px
+ * more there, and so do Add piece and Done while a desk is edited. The top
+ * bar's columns use the same numbers, and BESIDE moves the island left to
+ * match, so its left edge stays at 208 px. At the 1024 px minimum that leaves
+ * 592 px, 540 px or 488 px. From 1280 to
  * 1365 px it narrows so the name, the date and the desk button (about 290 px)
  * fit on the left. From 1440 px the buttons on the right have their labels, and
  * the slot leaves them and the gap the 378 px that "Show screens" needs. 752 px
@@ -26,16 +28,18 @@ import { HeardCard } from "./heard-card"
  * max-[N] stops just below N, so each step starts at the N before it.
  */
 const ROW_WIDTH =
-  "w-[min(752px,calc(100vw-432px))] max-[1279px]:data-wide-side:w-[min(752px,calc(100vw-484px))] min-[1279px]:max-[1365px]:w-[calc(100vw-624px)] min-[1439px]:w-[min(752px,calc(100vw-788px))]"
+  "w-[min(752px,calc(100vw-432px))] max-[1279px]:data-[extra=1]:w-[min(752px,calc(100vw-484px))] max-[1279px]:data-[extra=2]:w-[min(752px,calc(100vw-536px))] min-[1279px]:max-[1365px]:w-[calc(100vw-624px)] min-[1439px]:w-[min(752px,calc(100vw-788px))]"
 
 /** The slot's middle, left of the window's because the right side is wider. */
-const BESIDE = "max-[1279px]:left-[calc(50%-8px)] max-[1279px]:data-wide-side:left-[calc(50%-34px)]"
+const BESIDE =
+  "max-[1279px]:left-[calc(50%-8px)] max-[1279px]:data-[extra=1]:left-[calc(50%-34px)] max-[1279px]:data-[extra=2]:left-[calc(50%-60px)]"
 
-/** Whether the top bar's right side holds Remote, or the buttons for editing a desk. */
-function useWideSide() {
-  const running = useRemoteStore((s) => s.servers.running)
+/** How many buttons' room the top bar's right side takes beyond its own: Remote, the sound background's, or the ones for editing a desk. */
+function useExtraButtons() {
+  const remote = useRemoteStore((s) => s.servers.running)
+  const sound = useSettingsStore((s) => s.soundBackground)
   const editing = useDesks((s) => s.edit !== null)
-  return running || editing || undefined
+  return (editing ? 1 : Number(remote) + Number(sound)) || undefined
 }
 
 /**
@@ -50,7 +54,7 @@ function useWideSide() {
  * first in tab and reading order, as it is first on screen.
  */
 export function Island() {
-  const wideSide = useWideSide()
+  const extra = useExtraButtons()
   const [host, setHost] = useState<HTMLElement | null>(null)
   // The island's own node at the start of the body. It is made when the slot
   // mounts, not during render, and goes when the slot does.
@@ -67,7 +71,7 @@ export function Island() {
   }, [])
   return (
     <>
-      <div ref={slot} aria-hidden data-wide-side={wideSide} className={cn("h-13", ROW_WIDTH)} />
+      <div ref={slot} aria-hidden data-extra={extra} className={cn("h-13", ROW_WIDTH)} />
       {host && createPortal(<IslandBody />, host)}
     </>
   )
@@ -99,7 +103,7 @@ function IslandBody() {
   // The setup screens cover the window, island included. Hidden, it can't be
   // clicked or tabbed to behind them, and it comes back when they go.
   const covered = useSetupCovers()
-  const wideSide = useWideSide()
+  const extra = useExtraButtons()
 
   // The status row stays put. The dark card behind it widens and grows down
   // over the panels when something opens, without moving anything else.
@@ -117,7 +121,7 @@ function IslandBody() {
         ref={pauseUnderDialogs}
         aria-label="Status"
         data-slot="island"
-        data-wide-side={wideSide}
+        data-extra={extra}
         className={cn(
           // Centred in the 72 px top bar, which starts 8 px down.
           "fixed top-4.5 left-1/2 z-40 flex h-13 -translate-x-1/2 justify-center text-text",

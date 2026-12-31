@@ -17,6 +17,7 @@ import { startRemote } from "./remote"
 import { startScreenWatch } from "./screen-watch"
 import { startSermonLoop } from "./sermon"
 import { startSongs } from "./songs"
+import { startSoundBackground } from "./sound-background"
 import { startSummaryDeck } from "./summary-deck"
 import { all, on, reportListenFailures } from "./tauri"
 import { startTranscriptionEvents } from "./transcription"
@@ -54,6 +55,7 @@ const parts: Record<string, () => () => void> = {
   alerts: startAlerts,
   "program video": startProgramVideo,
   "logo slides": startLogoSlides,
+  "sound background": startSoundBackground,
   // A live or cued deck saved in the Studio: the strip follows the saved slides.
   "live deck": startDeckFollow,
   // The song theme's slide settings changed: a live or cued hymn keeps its place.

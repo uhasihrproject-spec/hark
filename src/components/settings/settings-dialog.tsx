@@ -52,8 +52,8 @@ export function SettingsDialog() {
         <header className="flex h-16 items-center justify-between border-b border-hairline pr-3 pl-6 tight:h-14">
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription className="sr-only">
-            Microphone, speech, Bible, detection, words on screen, remote control, video feed, Hark
-            Cloud, keys, shortcuts and help.
+            Microphone, speech, Bible, detection, words on screen, sound background, remote control,
+            video feed, Hark Cloud, keys, shortcuts and help.
           </DialogDescription>
           <DialogClose asChild>
             <Button variant="outline" size="icon" aria-label="Close">

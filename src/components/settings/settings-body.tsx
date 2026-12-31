@@ -1,5 +1,6 @@
 import type { ComponentType, SVGProps } from "react"
 import {
+  AudioWaveformIcon,
   BookOpenIcon,
   InfoIcon,
   KeyboardIcon,
@@ -24,6 +25,7 @@ import { SECTION_TITLE } from "./parts"
 import { MicrophoneSection } from "./microphone-section"
 import { RemoteSection } from "./remote-section"
 import { ShortcutsSection } from "./shortcuts-section"
+import { SoundSection } from "./sound-section"
 import { SpeechSection } from "./speech-section"
 import { VideoSection } from "./video-section"
 import { WordsSection } from "./words-section"
@@ -36,6 +38,7 @@ const SECTIONS: Record<SettingsSection, { name: string; icon: Icon; body: Compon
   bible: { name: "Bible version", icon: BookOpenIcon, body: BibleSection },
   detection: { name: "Verse detection", icon: SparklesIcon, body: DetectionSection },
   words: { name: "Words on screen", icon: TypeIcon, body: WordsSection },
+  sound: { name: "Sound background", icon: AudioWaveformIcon, body: SoundSection },
   remote: { name: "Remote control", icon: SmartphoneIcon, body: RemoteSection },
   ndi: { name: "Video feed", icon: MonitorIcon, body: VideoSection },
   cloud: { name: "Hark Cloud", icon: CloudGlyph, body: CloudSection },

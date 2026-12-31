@@ -163,6 +163,8 @@ function dropCards() {
   notify.clear(STEP_OFF_AIR)
 }
 
+const WHAT = { image: "a picture", video: "a video", sound: "the sound background" }
+
 function sayNothingToClear(s: BroadcastState, blank: () => void, logo?: () => void) {
   const { title, detail } = s.programSlide
     ? {
@@ -170,7 +172,7 @@ function sayNothingToClear(s: BroadcastState, blank: () => void, logo?: () => vo
         detail: "Its words can't be cleared on their own. Blank hides it, and Logo covers it.",
       }
     : {
-        title: `This is a ${s.programMedia?.kind === "video" ? "video" : "picture"}`,
+        title: `This is ${WHAT[s.programMedia?.kind ?? "image"]}`,
         detail: "It has no words to clear. Blank hides it, and Logo covers it.",
       }
   notify.info(title, {

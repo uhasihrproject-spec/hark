@@ -219,22 +219,26 @@ describe("Island", () => {
     }
   })
 
-  it("gives up room for Remote or the desk's edit buttons, only in a small window and only while they show", () => {
-    const wide = () => page().querySelector('[data-slot="island"]')!.hasAttribute("data-wide-side")
-    expect(wide()).toBe(false)
+  it("gives up room for Remote, the sound background and the desk's edit buttons, only in a small window and only while they show", () => {
+    const extra = () => page().querySelector<HTMLElement>('[data-slot="island"]')!.dataset.extra
+    expect(extra()).toBeUndefined()
     act(() => useRemoteStore.setState({ servers: { ...SERVERS_OFF, running: true } }))
-    expect(wide()).toBe(true)
-    // Wider windows have a slot of their own, which a bare data-wide-side width would beat.
+    expect(extra()).toBe("1")
+    act(() => useSettingsStore.setState({ soundBackground: true }))
+    expect(extra()).toBe("2")
+    // Wider windows have a slot of their own, which a bare data-extra width would beat.
     for (const c of page().querySelector('[data-slot="island"]')!.className.split(" "))
-      if (c.includes("data-wide-side:")) expect(c).toMatch(/^max-\[1279px\]:/)
+      if (c.includes("data-[extra=")) expect(c).toMatch(/^max-\[1279px\]:/)
 
-    act(() => useRemoteStore.setState({ servers: SERVERS_OFF }))
-    expect(wide()).toBe(false)
-
+    // Add piece and Done take the place of both, and need the room of one.
     act(() => desks.toggleEdit())
-    expect(wide()).toBe(true)
+    expect(extra()).toBe("1")
     act(() => desks.finishEdit())
-    expect(wide()).toBe(false)
+    expect(extra()).toBe("2")
+    act(() => useRemoteStore.setState({ servers: SERVERS_OFF }))
+    expect(extra()).toBe("1")
+    act(() => useSettingsStore.setState({ soundBackground: false }))
+    expect(extra()).toBeUndefined()
   })
 
   it("keeps the chapter and verse whole when a verse name is short of room", () => {

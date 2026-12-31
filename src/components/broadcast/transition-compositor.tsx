@@ -115,6 +115,7 @@ export function LayeredTransition({
   transition,
   backgroundKey,
   background,
+  between,
   foregroundKey,
   foreground,
   wordsCut = 0,
@@ -122,12 +123,18 @@ export function LayeredTransition({
   transition: TransitionSpec
   backgroundKey: string
   background: ReactNode
+  /** Stays put over the background and under the words, whichever way they come in. */
+  between?: ReactNode
   foregroundKey?: string | null
   foreground?: ReactNode
   /** Bumped to drop the words that were up at once, whatever the transition. */
   wordsCut?: number
 }) {
   const fgDelay = transitionDurationSeconds(transition) * FOREGROUND_DELAY_RATIO
+  const reduce = useReducedMotion()
+  const settled = buildVariants(reduce ? reduceMotionSpec(transition) : transition, 0)
+  // Some transitions lift the background that comes in, so what goes over it is lifted as much.
+  const { zIndex } = settled.center as TargetAndTransition
   const words = foreground == null ? null : (foregroundKey ?? null)
   const empty = words === null
   const [last, setLast] = useState({ words, backgroundKey, layer: 0, back: false })
@@ -145,6 +152,11 @@ export function LayeredTransition({
       <TransitionCompositor contentKey={backgroundKey} transition={transition} layer="background">
         {background}
       </TransitionCompositor>
+      {between && (
+        <div className="absolute inset-0" style={{ zIndex: zIndex as number | undefined }}>
+          {between}
+        </div>
+      )}
       <TransitionCompositor
         key={`${last.layer}.${wordsCut}`}
         contentKey={words ?? NO_WORDS}
