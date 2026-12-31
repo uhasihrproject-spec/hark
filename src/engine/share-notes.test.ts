@@ -135,8 +135,11 @@ describe("sharing", () => {
     const done = shareNotes(notesDraft())
     useCloudStore.setState({ account: { email: "kofi@example.com", church: null } as CloudAccount })
     await done
-    const [notes] = useSharedNotesStore.getState().list
-    expect(notes!.owner).toEqual({ key: "church:7", name: "Hope" })
+    await vi.waitFor(() =>
+      expect(useSharedNotesStore.getState().list).toMatchObject([
+        { owner: { key: "church:7", name: "Hope" } },
+      ]),
+    )
   })
 
   it("keeps one row and the same choices when the sermon is shared again", async () => {
