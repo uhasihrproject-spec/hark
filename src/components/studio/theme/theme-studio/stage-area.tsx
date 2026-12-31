@@ -6,7 +6,8 @@ import { useThemeUi, themeUi } from "../studio-ui"
 import { stepZoom } from "../../slides/studio-ui"
 import { useOutputStore } from "@/stores/output-store"
 import { isNonWide, stageResolution, screenShape, SCREEN_SHAPES } from "@/lib/screen-geometry"
-import { StudioMenu, Tip } from "../../shell"
+import { HeardBar, StudioMenu, Tip } from "../../shell"
+import { refocusIfLost } from "../focus"
 import type { ThemeMode } from "../studio-ui"
 import { HymnPicker } from "../hymn-picker"
 import { ThemeToolbar } from "../toolbars"
@@ -108,7 +109,7 @@ function ScreenShapeButton() {
   )
 }
 
-export function Stage({ kind }: { kind: ThemeMode }) {
+export function Stage({ kind, onLeave }: { kind: ThemeMode; onLeave: () => void }) {
   const edgeGuide = useThemeUi((s) => s.edgeGuide)
   const override = useThemeUi((s) => s.previewShape)
   const monitorSize = useOutputStore((s) => s.monitor?.size)
@@ -152,8 +153,9 @@ export function Stage({ kind }: { kind: ThemeMode }) {
         </div>
       )}
       <ThemeStage toolbar={song ? <ThemeToolbar /> : undefined} />
-      <div className="flex min-h-9 shrink-0 items-center justify-between gap-4 px-6 py-1">
+      <div className="relative flex min-h-9 shrink-0 items-center justify-between gap-4 px-6 py-1">
         <StageHints />
+        <HeardBar onLeave={onLeave} refocus={refocusIfLost} className="inset-x-2 bottom-0" />
         <div className="flex shrink-0 items-center gap-3">
           <ScreenShapeButton />
           <ReadabilityLine />

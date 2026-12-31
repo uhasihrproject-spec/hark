@@ -20,6 +20,7 @@ import {
   viewingRemote,
 } from "./remote/codes"
 import { listenForCommands } from "./remote/commands"
+import { watchPhoneMic } from "./remote/phone-mic"
 import { relayChanged, syncRelay } from "./remote/relay"
 import { applyHttp, applyOsc } from "./remote/servers"
 import { statusSender, watchStatus } from "./remote/status"
@@ -65,6 +66,10 @@ export function startRemote(): () => void {
   return all([
     ...listenForCommands(push),
     ...watchStatus(push),
+    watchPhoneMic(),
+    on<{ ready: boolean }>("remote:mic", ({ ready }) => {
+      useRemoteStore.setState({ micReady: ready })
+    }),
     on<RemoteClients>("remote:clients", (clients) => {
       useRemoteStore.setState({
         clients: { preacher: clients?.preacher ?? 0, operator: clients?.operator ?? 0 },

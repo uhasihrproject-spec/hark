@@ -122,6 +122,8 @@ interface RemoteState {
    */
   codeHold: ByRole<CodeHold>
   relay: RelayStatus
+  /** A phone is connected and offers to be the mic. */
+  micReady: boolean
   record: (entry: Omit<RemoteLogEntry, "id" | "time">) => void
   clear: () => void
 }
@@ -141,6 +143,7 @@ export const useRemoteStore = create<RemoteState>((set) => ({
   codes: NO_CODES,
   codeHold: NO_HOLD,
   relay: RELAY_OFF,
+  micReady: false,
   record: (entry) =>
     set((s) => ({
       log: [{ id: nextId++, time: new Date().toLocaleTimeString(), ...entry }, ...s.log].slice(

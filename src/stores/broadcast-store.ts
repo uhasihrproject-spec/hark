@@ -23,6 +23,7 @@ export { clearTrouble, countdownGone, STEP_OFF_AIR } from "./broadcast/cover"
 export {
   clears,
   feedCarries,
+  hasCountdown,
   isCleared,
   isHeld,
   isLogoUp,

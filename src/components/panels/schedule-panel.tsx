@@ -26,6 +26,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { search } from "@/search/store"
 import { useScheduleStore, useBroadcastStore, scheduleActions, programShows } from "@/stores"
 import { usePresentationStore } from "@/stores/presentation-store"
+import { openScriptureList } from "@/stores/scripture-list-store"
 import { useBibleStore } from "@/stores/bible-store"
 import { isCleared, isLogoUp } from "@/stores/broadcast-store"
 import { useReachesRoom } from "@/stores/reaches-room"
@@ -378,6 +379,10 @@ export function SchedulePanel() {
             <DropdownMenuItem onSelect={() => search.openFinder()}>
               <PlusIcon />
               Add item
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => openScriptureList()}>
+              <BookOpenIcon />
+              Scriptures from the preacher
             </DropdownMenuItem>
             {canAddSummary && (
               <DropdownMenuItem onSelect={() => summaryDeck.add()}>

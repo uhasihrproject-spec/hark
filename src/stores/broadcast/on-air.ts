@@ -40,6 +40,18 @@ export function countdownEnded(c: CountdownState | null): boolean {
   return c !== null && c.onZero === "black" && c.endsAtEpochMs <= Date.now()
 }
 
+/** The countdown that carries on out of sight once something takes the screen. One that is over doesn't. */
+export function stillRunning(...places: (CountdownState | null)[]): CountdownState | null {
+  return places.find((c) => c !== null && c.endsAtEpochMs > Date.now()) ?? null
+}
+
+/** Whether a countdown is running or held, on screen or not. */
+export function hasCountdown(
+  s: Pick<BroadcastState, "programCountdown" | "preBlackCountdown" | "waitingCountdown">,
+): boolean {
+  return (s.programCountdown ?? s.preBlackCountdown ?? s.waitingCountdown) !== null
+}
+
 /** True while anything is on the output: a verse, media, a slide or a countdown. */
 export function isOnAir(s: Shown): boolean {
   return (

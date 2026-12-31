@@ -9,27 +9,41 @@ use tokio::sync::mpsc::error::TrySendError;
 /// model is too slow, so it is told to pick a smaller one. Anything else means this computer
 /// was too busy: the capture was read late, or Deepgram's reader fell 10 s behind, which its
 /// socket writes, given up after 4 s, cannot cause alone. To the nearest second, at least one.
-fn audio_behind(whisper_fell_behind: bool, lost_ms: u64) -> String {
+fn audio_behind(why: Why, lost_ms: u64) -> String {
     let seconds = ((lost_ms + 500) / 1000).max(1);
     let (unit, was) = if seconds == 1 {
         ("second", "was")
     } else {
         ("seconds", "were")
     };
-    if whisper_fell_behind {
+    match why {
         // Whisper reads nothing while a start waits for the last session's worker, so a
         // start can lose speech too.
-        format!(
+        Why::Whisper => format!(
             "Whisper couldn't keep up, so about {seconds} {unit} of the sermon {was}n't \
              transcribed. It was still starting, or this computer is too slow for this model. \
              If it happens again, close other programs or choose a smaller model in Settings."
-        )
-    } else {
-        format!(
+        ),
+        Why::Phone => format!(
+            "The preacher's phone had a weak connection, so about {seconds} {unit} of the \
+             sermon {was} lost. If it happens again, use a microphone on this computer."
+        ),
+        Why::Computer => format!(
             "This computer was too busy to keep up with the mic, so about {seconds} {unit} of \
              the sermon {was} lost. If it happens again, close other programs."
-        )
+        ),
     }
+}
+
+/// What lost the audio.
+#[derive(Clone, Copy)]
+enum Why {
+    /// Whisper couldn't keep up.
+    Whisper,
+    /// The phone that is the microphone threw sound away while its connection was too slow.
+    Phone,
+    /// This computer couldn't keep up.
+    Computer,
 }
 
 /// Less lost than this is a breath or a pause, not worth stopping the operator for. It is
@@ -66,6 +80,7 @@ const TRICKLE_QUIET: Duration = Duration::from_secs(300);
 /// away keeps the stall going, so a pause in the preacher's speech doesn't split it.
 pub(super) struct Dropped {
     whisper: bool,
+    phone: bool,
     speech_ms: u64,
     skipped_ms: u64,
     /// When the current run of loss began, when audio was last lost, and whether this run
@@ -79,10 +94,11 @@ pub(super) struct Dropped {
 }
 
 impl Dropped {
-    pub(super) fn new(provider: &str) -> Self {
-        let whisper = provider == "whisper";
+    /// `phone` says the microphone is a phone, which loses audio for its own reasons.
+    pub(super) fn new(provider: &str, phone: bool) -> Self {
         Self {
-            whisper,
+            whisper: provider == "whisper",
+            phone,
             speech_ms: 0,
             skipped_ms: 0,
             run_began: None,
@@ -164,7 +180,12 @@ impl Dropped {
         };
         // Later notices of this run add to what this one counted, loss from before it included.
         self.run_ms = lost;
-        Some(audio_behind(self.whisper && speech > skipped, lost))
+        let why = match (speech > skipped, self.whisper, self.phone) {
+            (true, true, _) => Why::Whisper,
+            (false, _, true) => Why::Phone,
+            _ => Why::Computer,
+        };
+        Some(audio_behind(why, lost))
     }
 }
 
@@ -189,15 +210,21 @@ fn forward(
 /// stop sending frames without an error.
 const MIC_QUIET: Duration = Duration::from_secs(2);
 
+/// A phone's connection can stall longer than that. The phone keeps up to 4 s meanwhile and
+/// sends it when it can, so it gets the time to.
+const PHONE_QUIET: Duration = Duration::from_secs(5);
+
 /// One capture's reading: the capture clock expected next, and when a frame was last read.
 pub(super) struct Reading {
+    quiet: Duration,
     next_ms: u64,
     pub(super) last_frame_at: Instant,
 }
 
 impl Reading {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(phone: bool) -> Self {
         Self {
+            quiet: if phone { PHONE_QUIET } else { MIC_QUIET },
             next_ms: 0,
             last_frame_at: Instant::now(),
         }
@@ -209,7 +236,7 @@ impl Reading {
 pub(super) enum Pumped {
     Frame,
     Quiet,
-    /// Nothing read for `MIC_QUIET` and nothing waiting.
+    /// Nothing read for too long and nothing waiting.
     MicQuiet,
     /// The capture's sender is gone.
     Closed,
@@ -241,7 +268,7 @@ pub(super) fn pump(
         Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
             say_if(dropped.frame(0, None, Instant::now()), say);
             // Frames that came while the notice went out mean this thread was held up.
-            if reading.last_frame_at.elapsed() > MIC_QUIET && rx.is_empty() {
+            if reading.last_frame_at.elapsed() > reading.quiet && rx.is_empty() {
                 Pumped::MicQuiet
             } else {
                 Pumped::Quiet

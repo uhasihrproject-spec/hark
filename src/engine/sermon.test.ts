@@ -677,6 +677,7 @@ describe("offering to save at the end", () => {
     stopLoop()
 
     expect(saveOffers()).toHaveLength(1)
+    expect(saveOffers()[0]![1]!.alt?.label).toBe("Share notes")
   })
 
   /** Points in the file the offer's Save writes. */
@@ -763,6 +764,8 @@ describe("offering to save at the end", () => {
     saveDialog.mockResolvedValueOnce("/tmp/summary.txt")
     writeTextFile.mockClear().mockResolvedValue(undefined)
     const offer = island.get().notice!
+    // Its points have left the piece, so there is nothing to make notes from.
+    expect(offer.alt).toBeUndefined()
     island.clearNotice(offer.id)
     offer.action!.run()
     await tick()

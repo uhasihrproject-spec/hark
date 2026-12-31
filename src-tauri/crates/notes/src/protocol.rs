@@ -193,6 +193,76 @@ pub struct SwitchChurch {
     pub church_id: Uuid,
 }
 
+/// One scripture on a page of sermon notes.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NoteScripture {
+    pub reference: String,
+    #[serde(default)]
+    pub version: Option<String>,
+    /// The words, only for a Bible Hark may put on a public page.
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+/// Body of `PUT /v1/notes/{sermon_id}`: what the page people scan to shows.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NotesRequest {
+    pub title: String,
+    /// The day of the sermon where it was preached, `YYYY-MM-DD`.
+    pub preached_on: String,
+    #[serde(default)]
+    pub points: Vec<String>,
+    #[serde(default)]
+    pub scriptures: Vec<NoteScripture>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NotesReply {
+    /// The page's address. Sharing the same sermon again keeps it.
+    pub url: String,
+    /// When the page comes down by itself.
+    pub expires_at: String,
+}
+
+/// Body of `PUT /v1/plans/link`: the page a preacher sends scriptures from.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PlanLinkRequest {
+    /// The short names of the Bibles on this computer, for the preacher to choose from.
+    pub versions: Vec<String>,
+    /// The one chosen until the preacher changes it.
+    #[serde(default)]
+    pub version: Option<String>,
+    /// Make a new link, so the old one stops working.
+    #[serde(default)]
+    pub renew: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PlanLinkReply {
+    pub url: String,
+}
+
+/// Scriptures a preacher sent ahead of a service.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ScripturePlan {
+    pub id: Uuid,
+    /// The day of the service, `YYYY-MM-DD`.
+    pub for_date: String,
+    #[serde(default)]
+    pub sent_by: Option<String>,
+    /// The Bible for every line that doesn't name one.
+    #[serde(default)]
+    pub version: Option<String>,
+    /// As the preacher typed it, one scripture on each line.
+    pub scriptures: String,
+    pub sent_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PlansReply {
+    pub plans: Vec<ScripturePlan>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

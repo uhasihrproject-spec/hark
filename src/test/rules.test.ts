@@ -33,7 +33,7 @@ it("has one way to send the room a frame, and one to open its screen", () => {
 
 it("changes what's on screen only from these files", () => {
   const changes =
-    /\bsetProgram(?:Media)?\b|\.startCountdown\(|getState\(\)\.take\(\)|useBroadcastStore\.setState\(/
+    /\bsetProgram(?:Media)?\b|\.(?:start|resume)Countdown\(|getState\(\)\.take\(\)|useBroadcastStore\.setState\(/
   expect(
     filesWith(changes),
     "Go through scheduleActions, which keeps to Preview, Show and Blank. If nothing there fits, " +
@@ -41,6 +41,7 @@ it("changes what's on screen only from these files", () => {
   ).toEqual([
     "components/controls/countdown-dialog.tsx",
     "components/panels/slide-strip/staged-media.tsx",
+    "components/shell/island/status-row.tsx",
     "components/studio/theme/actions/files.ts",
     "engine/countdown.ts",
     "engine/deck-render.ts",
@@ -57,7 +58,7 @@ it("changes what's on screen only from these files", () => {
 
 it("asks for something to go on screen only from these files", () => {
   const asks =
-    /\b(?:scheduleActions|bibleActions)\.(?:commitLive|take\w*|show\w*|live\w+|selectSlide|nextSlide|prevSlide|firstSlide|lastSlide|nextItem|prevItem)\b|\btakePreview\(/
+    /\b(?:scheduleActions|bibleActions)\.(?:commitLive|take\w*|show\w*|live\w+|selectSlide|nextSlide|prevSlide|firstSlide|lastSlide|nextItem|prevItem|switchVersion)\b|\btakePreview\(/
   expect(
     filesWith(asks),
     "Nothing reaches the room by accident. Say in the pull request what the operator presses to " +
@@ -70,6 +71,7 @@ it("asks for something to go on screen only from these files", () => {
     "components/panels/slide-strip/half.tsx",
     "components/panels/slide-strip/parts.ts",
     "components/panels/songs-tab.tsx",
+    "components/panels/version-picker.tsx",
     "engine/detection.ts",
     "engine/heard-today.ts",
     "engine/key-steps.ts",

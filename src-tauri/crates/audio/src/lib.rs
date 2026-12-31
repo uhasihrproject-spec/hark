@@ -7,6 +7,7 @@
 //! # Key types
 //!
 //! - [`capture::AudioCapture`] holds a live audio stream.
+//! - [`phone::PHONE`] is a phone used as the microphone, over the network.
 //! - [`DeviceInfo`], [`AudioConfig`] and [`AudioFrame`] carry settings and data.
 //! - [`AudioError`] is the error type for audio operations.
 
@@ -16,6 +17,7 @@ pub mod device;
 pub mod meter;
 pub mod music;
 pub mod capture;
+pub mod phone;
 pub mod vad;
 mod pcm;
 

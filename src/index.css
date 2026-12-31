@@ -784,7 +784,7 @@
     forced-color-adjust: none;
   }
   /* The part held in Preview loses its chalk ring, so it gets a dashed edge. */
-  [data-slot="slide-list"] [data-state="in-preview"] {
+  [data-slot="slide-list"] [data-part="in-preview"] {
     border: 2px dashed ButtonText;
   }
   :focus-visible {

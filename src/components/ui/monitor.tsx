@@ -46,8 +46,8 @@ export const CIRCLE_DARK = "border-control-edge"
  * A Preview or On screen monitor (Figma `Monitor`): the full width of the
  * piece at the Figma 11:6 shape (363x198 in a 395 piece), radius 14, #050508. A 1px hairline sits
  * inside the edge, or a 3px live ring while something is on air. Both rings
- * are drawn over the picture, so they never change its size. `tag` is the
- * small "Next" or "On air" tag at the top left.
+ * are drawn over the picture, so they never change its size. `tag` is a small
+ * tag at the top left for what the title can't say, such as "Room screen off".
  *
  * The monitor is a size container, so a frame with `STAGE_FIT` inside takes
  * the widest 16:9 box that fits it. A short piece shrinks the monitor's
@@ -110,15 +110,17 @@ export function Monitor({
 }
 
 /**
- * On a small monitor, as in a window 1024 wide, the tag would cover the first
- * words of the slide. The ring and the piece's title say the same there.
+ * "Next" and "On air" sit beside the piece's title. Words fill the screen from
+ * edge to edge, so over the picture they would cover the first one. A strip or
+ * a header too narrow for one leaves it to the title and the ring, and a
+ * screen reader still reads it.
  */
-const OFF_THE_WORDS = "@max-[280px]/room:sr-only"
+const BY_THE_TITLE = "piece-strip:sr-only @max-[216px]/panel-header:sr-only"
 
 /** The "Next" tag on Preview (Tag Dark). */
 export function NextTag() {
   return (
-    <Badge data-slot="monitor-tag" className={OFF_THE_WORDS}>
+    <Badge data-slot="monitor-tag" className={BY_THE_TITLE}>
       Next
     </Badge>
   )
@@ -141,9 +143,13 @@ export function RoomOffTag({ brief, className }: { brief?: boolean; className?: 
 }
 
 /** The "On air" tag on On screen (Tag Live), and what of it the room sees when that is not the whole item. */
-export function OnAirTag({ only }: { only?: string | null }) {
+export function OnAirTag({ only, className }: { only?: string | null; className?: string }) {
   return (
-    <Badge data-slot="monitor-tag" variant="live" className={only ? undefined : OFF_THE_WORDS}>
+    <Badge
+      data-slot="monitor-tag"
+      variant="live"
+      className={only ? className : cn(BY_THE_TITLE, className)}
+    >
       {only ? `On air · ${only}` : "On air"}
     </Badge>
   )

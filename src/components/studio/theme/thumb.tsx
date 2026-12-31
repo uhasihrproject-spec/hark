@@ -86,8 +86,9 @@ function sameDeps(a: unknown[], b: unknown[]): boolean {
  * A slide drawn with whatever theme `current` gives, kept up to date by
  * `subscribe`. It redraws on the next frame after a change, without a React
  * render, so a slider drag doesn't re-render the page strip. With `depsOf`,
- * it redraws only when something the slide draws changed. Pass a function
- * that stays the same between renders.
+ * it redraws only when something the slide draws changed. `shown` gives the
+ * words at the size the room sees. Pass functions that stay the same between
+ * renders.
  */
 export function LiveThumb({
   verse,
@@ -95,12 +96,14 @@ export function LiveThumb({
   current,
   subscribe,
   depsOf,
+  shown,
 }: {
   verse: VerseRenderData
   width: number
   current: () => BroadcastTheme | null
   subscribe: (onChange: () => void) => () => void
   depsOf?: (theme: BroadcastTheme, verse: VerseRenderData) => unknown[]
+  shown?: (theme: BroadcastTheme, verse: VerseRenderData) => VerseRenderData
 }) {
   const height = Math.round((width * 9) / 16)
   const ref = useCallback(
@@ -131,7 +134,7 @@ export function LiveThumb({
           ctx.fillStyle = "#101114"
           ctx.fillRect(0, 0, width, height)
         }
-        renderVerse(ctx, theme, verse, {
+        renderVerse(ctx, theme, shown ? shown(theme, verse) : verse, {
           scale: width / theme.resolution.width,
           imageCache: tileImages,
         })
@@ -156,7 +159,7 @@ export function LiveThumb({
         if (frame) cancelAnimationFrame(frame)
       }
     },
-    [verse, width, height, current, subscribe, depsOf],
+    [verse, width, height, current, subscribe, depsOf, shown],
   )
   return <canvas ref={ref} aria-hidden style={{ width, height, display: "block" }} />
 }

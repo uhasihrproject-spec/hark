@@ -3,6 +3,7 @@ import { useRemoteStore } from "@/stores/remote-store"
 import { useDesks } from "@/desks/store"
 import { useSettingsStore } from "@/stores/settings-store"
 import { useState, useCallback } from "react"
+import { topDialog } from "@/lib/top-dialog"
 import { cn } from "@/lib/utils"
 import { createPortal } from "react-dom"
 import { island, useIsland } from "@/engine/island"
@@ -79,17 +80,25 @@ export function Island() {
 
 /**
  * While a dialog is open the heard card is hidden under it, so its items must
- * not run out unseen. Dialogs mount as children of the body.
+ * not run out unseen. Dialogs mount as children of the body. A Studio shows
+ * what was heard in a bar of its own and says so with `data-shows-heard`, so
+ * the time runs on while it is the dialog on top.
  */
 function pauseUnderDialogs(el: HTMLElement | null) {
   if (!el) return
-  const check = () =>
-    island.pauseHeard(!!document.querySelector('body > [role$="dialog"][data-state="open"]'))
+  const check = () => {
+    const top = topDialog()
+    island.pauseHeard(!!top && !top.hasAttribute("data-shows-heard"))
+  }
   check()
   const watch = new MutationObserver(check)
   watch.observe(document.body, { childList: true })
+  // Its own observer: a second observe() on the body would replace the first.
+  const marks = new MutationObserver(check)
+  marks.observe(document.body, { subtree: true, attributeFilter: ["data-shows-heard"] })
   return () => {
     watch.disconnect()
+    marks.disconnect()
     island.pauseHeard(false)
   }
 }

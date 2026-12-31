@@ -70,6 +70,8 @@ function detection(ref: string, verse: number, confidence = 0.92): DetectionResu
 
 const rows = () => [...host.querySelectorAll<HTMLElement>('[data-slot="heard-row"]')]
 const row = (ref: string) => rows().find((r) => r.getAttribute("aria-label") === ref)!
+const button = (ref: string, name = `Show ${ref}`) =>
+  row(ref).querySelector<HTMLElement>(`[aria-label="${name}"]`)
 const meta = (ref: string) => row(ref).querySelector('[data-part="meta"]')!
 
 beforeAll(() => {
@@ -133,8 +135,9 @@ describe("Heard today rows", () => {
   beforeEach(() => void (stopMarking = startHeardShown()))
   afterEach(() => stopMarking())
 
-  it("keeps the round Show button's label in its row, so a long list can't make the desk taller", () => {
-    expect(row("John 3:16").querySelector('[class*="sr-only"]')!.textContent).toBe("Show")
+  it("keeps the round buttons' labels in their row, so a long list can't make the desk taller", () => {
+    const labels = [...row("John 3:16").querySelectorAll('[class*="sr-only"]')]
+    expect(labels.map((l) => l.textContent)).toEqual(["Preview", "Show"])
     expect(looseLabels(host)).toEqual([])
   })
 
@@ -186,7 +189,7 @@ describe("Heard today rows", () => {
   })
 
   it("offers Show until the verse is on air, then says On air, then Shown", () => {
-    const showButton = () => row("John 3:16").querySelector("button")
+    const showButton = () => button("John 3:16")
     expect(showButton()?.textContent).toBe("Show")
     expect(row("John 3:16").dataset.heard).toBe("show")
 
@@ -216,8 +219,7 @@ describe("Heard today rows", () => {
     expect(rows()[0]).toBe(row("John 3:16"))
     expect(row("John 3:16").textContent).toContain("Shown")
 
-    const show = row("John 3:16").querySelector<HTMLElement>('[aria-label="Show John 3:16"]')
-    await act(async () => show?.click())
+    await act(async () => button("John 3:16")!.click())
     expect(onScreen()).toMatch(/^John 3:16/)
 
     air("John 3:3 (KJV)")
@@ -226,8 +228,7 @@ describe("Heard today rows", () => {
   })
 
   it("Show fetches the full verse and takes it live", async () => {
-    const show = row("John 3:16").querySelector("button")!
-    await act(async () => show.click())
+    await act(async () => button("John 3:16")!.click())
     expect(invoke).toHaveBeenCalledWith("get_verse", {
       translationId: 1,
       bookNumber: 43,
@@ -236,6 +237,22 @@ describe("Heard today rows", () => {
     })
     expect(useBroadcastStore.getState().program?.reference).toMatch(/^John 3:16/)
     expect(row("John 3:16").dataset.heard).toBe("on-air")
+  })
+
+  it.each(["its button", "its menu"])("goes to Preview by %s, and not on screen", async (by) => {
+    if (by === "its menu") {
+      act(
+        () => void row("John 3:3").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })),
+      )
+      const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      await act(async () => items.find((i) => i.textContent === "Send to Preview")!.click())
+    } else {
+      // A double click lands both presses on the button, and is no double click on the row.
+      await act(async () => doubleClick(button("John 3:3", "Send John 3:3 to Preview")!))
+      await act(async () => button("John 3:3", "Send John 3:3 to Preview")!.click())
+    }
+    expect(useBroadcastStore.getState().preview?.reference).toMatch(/^John 3:3\b/)
+    expect(useBroadcastStore.getState().program).toBeNull()
   })
 
   it("shows nothing when a verse heard mid double click moved the rows down", async () => {
@@ -254,7 +271,7 @@ describe("Heard today rows", () => {
       act(() => useDetectionStore.getState().addDetections([detection(ref, verse)]))
 
     it("keeps the rows where they are, and lists what was heard once it leaves", async () => {
-      act(() => pointAt(row("John 3:16").querySelector("button")!))
+      act(() => pointAt(button("John 3:16")!))
       hear("John 3:17", 17)
       // One heard again would move up too.
       await pass(1000)
@@ -268,21 +285,40 @@ describe("Heard today rows", () => {
       expect(names()).toEqual(["John 3:3", "John 3:17", "John 3:16"])
     })
 
-    it("lists it once the pointer has rested, so the list never falls behind", async () => {
-      act(() => pointAt(row("John 3:16")))
+    it("lists it once the pointer has rested on a button, so the list never falls behind", async () => {
+      act(() => pointAt(button("John 3:16")!))
       hear("John 3:17", 17)
       await pass(1900)
       expect(names()).toEqual(["John 3:16", "John 3:3"])
       // Still moving, so it waits again from here.
-      act(() => pointAt(row("John 3:3")))
+      act(() => pointAt(button("John 3:3", "Send John 3:3 to Preview")!))
       await pass(1900)
       expect(names()).toEqual(["John 3:16", "John 3:3"])
       await pass(100)
       expect(names()).toEqual(["John 3:17", "John 3:16", "John 3:3"])
     })
 
-    it("shows no row by its key that the list holds back, and lists it for the next press", async () => {
+    it("lists it half a second after the pointer stops anywhere else in the list", async () => {
       act(() => pointAt(row("John 3:16")))
+      hear("John 3:17", 17)
+      await pass(400)
+      act(() => pointAt(row("John 3:3")))
+      await pass(400)
+      expect(names()).toEqual(["John 3:16", "John 3:3"])
+      await pass(100)
+      expect(names()).toEqual(["John 3:17", "John 3:16", "John 3:3"])
+    })
+
+    it("lists it soon after Show, whose button went as its row went on air", async () => {
+      act(() => pointAt(button("John 3:16")!))
+      await act(async () => button("John 3:16")!.click())
+      hear("John 3:17", 17)
+      await pass(500)
+      expect(names()).toEqual(["John 3:17", "John 3:16", "John 3:3"])
+    })
+
+    it("shows no row by its key that the list holds back, and lists it for the next press", async () => {
+      act(() => pointAt(button("John 3:16")!))
       hear("John 3:17", 17)
       await pass(1000)
       await act(async () => void showTopHeard())
@@ -327,9 +363,9 @@ describe("Heard today rows", () => {
     const show = () =>
       act(
         async () =>
-          void row("John 3:17")
-            .querySelector("button")!
-            .dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })),
+          void button("John 3:17")!.dispatchEvent(
+            new MouseEvent("click", { bubbles: true, detail: 1 }),
+          ),
       )
     await pass(300)
     await show()
@@ -351,11 +387,12 @@ describe("Heard today rows", () => {
     const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
     expect(items.map((i) => i.textContent)).toEqual([
       "Show",
+      "Send to Preview",
       "Add to schedule",
       "Said outright · 92% sure",
       "Remove from heard today",
     ])
-    await act(async () => items[1].click())
+    await act(async () => items[2].click())
     const added = useScheduleStore.getState().items
     expect(added).toHaveLength(1)
     expect(added[0]).toMatchObject({ source: "ai-direct", confidence: 0.92 })

@@ -89,7 +89,7 @@ describe("Preview piece", () => {
     scheduleActions.cueVerse(verse(16), "John 3:16")
     await act(async () => root.render(<PreviewPanel />))
 
-    expect(header().textContent).toBe("Preview")
+    expect(header().querySelector("[data-slot=panel-title]")!.textContent).toBe("Preview")
     expect(
       [...header().querySelectorAll("button")].map((b) => b.getAttribute("aria-label")),
     ).toEqual(["Preview options"])
@@ -156,7 +156,10 @@ describe("Preview piece", () => {
     expect(monitor.className).toContain("[container-type:size]")
     const ring = monitor.querySelector('[data-slot="monitor-ring"]')!
     expect(ring.getAttribute("class")).toContain("inset-ring-hairline")
-    expect(monitor.querySelector('[data-slot="monitor-tag"]')!.textContent).toBe("Next")
+    // The words can reach the edge of the picture, so the tag is beside the title.
+    expect(monitor.querySelector('[data-slot="monitor-tag"]')).toBeNull()
+    const header = document.querySelector('[data-slot="panel-header"]')!
+    expect(header.querySelector('[data-slot="monitor-tag"]')!.textContent).toBe("Next")
 
     const frame = monitor.firstElementChild!
     expect(frame.className).toContain("w-[min(100cqw,100cqh*16/9)]")
@@ -183,13 +186,13 @@ describe("Preview piece", () => {
     expect(video.currentTime).toBe(12)
   })
 
-  it("takes Next off the words on a small monitor", async () => {
+  it("leaves Next to the title in a header too narrow for both", async () => {
     // jsdom has no layout, so this checks the class.
     scheduleActions.cueVerse(verse(16), "John 3:16")
     await act(async () => root.render(<PreviewPanel />))
     const tag = document.querySelector('[data-slot="monitor-tag"]')!
     expect(tag.textContent).toBe("Next")
-    expect(tag.classList).toContain("@max-[280px]/room:sr-only")
+    expect(tag.classList).toContain("@max-[216px]/panel-header:sr-only")
   })
 
   it("shows no tag while Preview is empty", async () => {

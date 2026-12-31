@@ -105,10 +105,10 @@ describe("forced colours on the panels", () => {
 
     // The next song waits in Preview. Its held part gets a dashed edge.
     const held = document.querySelector(
-      '[data-slot="slide-list"][data-side="preview"] [data-state="in-preview"]',
+      '[data-slot="slide-list"][data-side="preview"] [data-part="in-preview"]',
     )
     expect(held).not.toBeNull()
-    expect(decl('[data-slot="slide-list"] [data-state="in-preview"]')).toContain("dashed")
+    expect(decl('[data-slot="slide-list"] [data-part="in-preview"]')).toContain("dashed")
 
     // Black takes the item off air. The row and part lose the Highlight edge.
     await act(async () => useBroadcastStore.getState().clearProgram())

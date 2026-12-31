@@ -6,12 +6,28 @@ use cpal::{FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
 use crossbeam_channel::Sender;
 
 use crate::pcm::CapturePcm;
+use crate::phone::{is_phone, PhoneOpen, PHONE, PHONE_QUEUE};
 use crate::types::{AudioConfig, AudioFrame, Gain};
 use crate::AudioError;
 
-/// The stream has to stay on the thread that opened it.
+/// A device's stream has to stay on the thread that opened it.
 pub struct AudioCapture {
-    stream: Stream,
+    source: Source,
+}
+
+/// Held only so it closes when the capture is dropped.
+enum Source {
+    Device(#[expect(dead_code, reason = "dropping it closes the device")] Stream),
+    Phone(#[expect(dead_code, reason = "dropping it closes the phone")] PhoneOpen),
+}
+
+/// How many frames may wait between this microphone and whoever reads it.
+pub fn queue_for(device_id: Option<&str>) -> usize {
+    if is_phone(device_id) {
+        PHONE_QUEUE
+    } else {
+        64
+    }
 }
 
 impl std::fmt::Debug for AudioCapture {
@@ -24,7 +40,7 @@ impl std::fmt::Debug for AudioCapture {
 
 impl AudioCapture {
     pub fn stop(self) {
-        drop(self.stream);
+        drop(self.source);
     }
 }
 
@@ -37,6 +53,10 @@ pub fn start(
     sender: Sender<AudioFrame>,
     device_lost: Arc<AtomicBool>,
 ) -> Result<AudioCapture, AudioError> {
+    if is_phone(config.device_id.as_deref()) {
+        let phone = PHONE.open(config.gain, sender, device_lost)?;
+        return Ok(AudioCapture { source: Source::Phone(phone) });
+    }
     let host = cpal::default_host();
     log::info!("[AUDIO] Requested device_id: {:?}", config.device_id);
     let device = if let Some(id) = config.device_id.filter(|id| !id.is_empty()) {
@@ -96,7 +116,7 @@ pub fn start(
     stream
         .play()
         .map_err(|error| AudioError::StreamError(format!("Failed to start stream: {error}")))?;
-    Ok(AudioCapture { stream })
+    Ok(AudioCapture { source: Source::Device(stream) })
 }
 
 fn build<T: SizedSample>(

@@ -8,6 +8,7 @@ import { lookTileTheme, lookChorusTileTheme, TILE_CHORUS, TILE_ONE } from "../ti
 import { tryLook, hoverLook, unhoverLook, askToLeave, openTheme, newTheme } from "../actions"
 import { cn } from "@/lib/utils"
 import { ThemeThumb } from "../thumb"
+import { asShown } from "../as-shown"
 import {
   CheckIcon,
   EllipsisIcon,
@@ -19,6 +20,7 @@ import {
 import { StudioMenu, Chip, Section, Helper } from "../../shell"
 import { Button } from "@/components/ui/button"
 import { useBroadcastStore } from "@/stores"
+import { useSettingsStore } from "@/stores/settings-store"
 import { lookKey, draftLookKey, STOCK_LOOKS, ownLooks } from "../looks"
 import { SONG_LOOKS } from "../song-looks"
 import { menuOpen } from "./menu"
@@ -52,12 +54,18 @@ function LookTile({
 }) {
   const verse = useThemeUi(tileVerse)
   const song = useThemeUi((s) => s.mode === "song")
+  const fill = useSettingsStore((s) => s.fillScreen)
   // The theme all verses or all hymns use now, whichever one is open.
   const isDefault = useBroadcastStore(
     (s) => (song ? s.songThemeId : s.scriptureThemeId) === look.id,
   )
   // A song look tile shows one hymn line big enough to read, and its chorus line.
   const theme = useMemo(() => (song ? lookTileTheme(look.source) : look.source), [song, look])
+  // A verse is as big as on the screen. `fill` is what makes that change.
+  const words = useMemo(
+    () => (song ? TILE_ONE : fill ? asShown(theme, verse) : verse),
+    [song, fill, theme, verse],
+  )
   const chorus = useMemo(
     () => (song ? { theme: lookChorusTileTheme(look.source), verse: TILE_CHORUS } : undefined),
     [song, look],
@@ -87,7 +95,7 @@ function LookTile({
             picked && "ring-2 ring-chalk group-hover:ring-2 group-hover:ring-chalk",
           )}
         >
-          <ThemeThumb theme={theme} verse={song ? TILE_ONE : verse} over={chorus} width={136} />
+          <ThemeThumb theme={theme} verse={words} over={chorus} width={136} />
         </span>
         {isDefault && (
           <span

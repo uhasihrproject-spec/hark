@@ -134,6 +134,55 @@ describe("copy and paste style", () => {
     // Text that was never styled by the word takes it too.
     expect(out[2]).toMatchObject({ text: "Plain", fontSize: 120 })
   })
+
+  it("copies the look of the words, where they sit and how they turn", () => {
+    const box = { x: 0, y: 0, w: 10, h: 10 }
+    const header = textEl({
+      ...box,
+      text: "Header",
+      paragraphs: [
+        { runs: [{ text: "" }] },
+        { runs: [{ text: "Header", fontSize: 90, color: "#ffcc00" }], align: "center" },
+      ],
+    })
+    Object.assign(header, { rotation: 15, vAlign: "bottom" })
+    const line = textEl({
+      ...box,
+      id: "t",
+      text: "1In the",
+      paragraphs: [{ align: "right", runs: [{ text: "1", baseline: 30 }, { text: "In the" }] }],
+    })
+    const [out] = pasteStyleEls([line], ["t"], copyStyle(header)) as TextElement[]
+    expect(out).toMatchObject({
+      fontSize: 90,
+      color: "#ffcc00",
+      align: "center",
+      vAlign: "bottom",
+      rotation: 15,
+      x: 0,
+      w: 10,
+    })
+    expect(out.paragraphs![0].align).toBeUndefined()
+    // A raised verse number is still one.
+    expect(out.paragraphs![0].runs).toEqual([{ text: "1", baseline: 30 }, { text: "In the" }])
+  })
+
+  it("leaves a locked item as it is", () => {
+    const at = { x: 0, y: 0, w: 10, h: 10 }
+    const locked = { ...textEl({ ...at, id: "l", text: "Kept" }), locked: true }
+    const style = copyStyle(textEl({ ...at, text: "Big", fontSize: 120 }))
+    expect(pasteStyleEls([locked], ["l"], style)[0]).toBe(locked)
+  })
+})
+
+describe("the order of items on the master", () => {
+  it("keeps the ones behind every slide behind it when their order changes", () => {
+    const at = { shape: "rect", x: 0, y: 0, w: 10, h: 10 } as const
+    const under = { ...shapeEl({ ...at, id: "u" }), zIndex: -2 }
+    const over = { ...shapeEl({ ...at, id: "o" }), zIndex: -1 }
+    const out = restackEls([under, over], ["u"], "forward")
+    expect(out.map((e) => e.zIndex)).toEqual([-1, -2])
+  })
 })
 
 describe("labels", () => {

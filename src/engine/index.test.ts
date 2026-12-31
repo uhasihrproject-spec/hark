@@ -41,6 +41,8 @@ vi.mock("./tauri", () => ({
 }))
 vi.mock("./deck-render", () => ({ refreshRenderedDeck: () => {} }))
 vi.mock("./heard-shown", () => ({ startHeardShown: part("heard list") }))
+vi.mock("./preacher-watch", () => ({ startPreacherWatch: part("scriptures ahead") }))
+vi.mock("./shown-passages", () => ({ startShownPassages: part("sermon notes") }))
 vi.mock("./unhandled", () => ({ startUnhandledWatch: part("failure watch") }))
 vi.mock("./notify", () => ({ notify: { error: vi.fn(), clear: vi.fn() } }))
 
@@ -74,7 +76,9 @@ describe("startEngine", () => {
       "presses after a drag",
       "program video",
       "remote",
+      "scriptures ahead",
       "sermon",
+      "sermon notes",
       "songs",
       "sound background",
       "summary deck",

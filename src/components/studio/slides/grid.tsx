@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { MOD } from "@/lib/keys"
 import { usePresentationStore } from "@/stores/presentation-store"
 import type { Slide } from "@/types/presentation"
-import { HintRow, StudioContextMenu } from "../shell"
+import { HeardBar, HintRow, StudioContextMenu } from "../shell"
 import { openSlide, refocusIfLost } from "./actions"
 import { GridTile } from "./grid-tile"
 import { GridToolbar } from "./grid-toolbar"
@@ -31,7 +31,7 @@ function gapBeside(gap: number | null, i: number, cols: number, count: number) {
   return gap === i + 1 && endOfRow ? "after" : null
 }
 
-export function SlideGrid() {
+export function SlideGrid({ onLeave }: { onLeave: () => void }) {
   const slides = usePresentationStore((s) => s.draft?.slides) ?? NO_SLIDES
   const master = usePresentationStore((s) => s.draft?.master)
   const size = usePresentationStore((s) => s.draft?.size)
@@ -105,7 +105,8 @@ export function SlideGrid() {
           {said}
         </span>
       </div>
-      <div className="flex h-[76px] shrink-0 items-center gap-6 px-6">
+      <div className="relative flex h-[76px] shrink-0 items-center gap-6 px-6">
+        <HeardBar onLeave={onLeave} refocus={refocusIfLost} className="inset-x-4 bottom-full" />
         <Button variant="secondary" onClick={() => openSlide(current ?? slides[0]!.id)}>
           <ChevronLeftIcon /> Back to slide
         </Button>

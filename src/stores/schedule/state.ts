@@ -52,10 +52,16 @@ export interface ScheduleState {
   liveGap: LiveGap | null
 
   // Pure setters
+  /** A passage already in the schedule, in any Bible, is skipped unless `again` asks for it. */
   addScripture: (
     verses: Verse[],
     reference: string,
-    opts?: { source?: ScheduleSource; confidence?: number; isChapterOnly?: boolean },
+    opts?: {
+      source?: ScheduleSource
+      confidence?: number
+      isChapterOnly?: boolean
+      again?: boolean
+    },
   ) => void
   /** A song already in the schedule is skipped, unless `again` asks for a second copy. */
   addSong: (

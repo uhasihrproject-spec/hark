@@ -315,7 +315,9 @@ describe("part of a long verse", () => {
       const [ref, words, box] = [m.referenceRect!, m.verseRect!, m.textRect]
       const top = Math.min(ref.y, words.y) - box.y
       const bottom = box.y + box.height - Math.max(ref.y + ref.height, words.y + words.height)
-      expect(top).toBeCloseTo(bottom)
+      // Under a reference above, the last line's own spacing is left out of the block.
+      const spare = position === "above" ? (t.verseText.lineHeight - 1) * m.verseFontSize! : 0
+      expect(top).toBeCloseTo(bottom + spare)
     },
   )
 

@@ -22,6 +22,7 @@ use crate::command::{Asked, ByRole, CommandSink, RemoteCommand, Role};
 use crate::door::Door;
 use crate::error::CommandError;
 use crate::hub::{Hub, Notify, PictureInfo, Reply, Via};
+use crate::mic::Microphone;
 use crate::search::Searcher;
 use crate::status::SharedStatus;
 
@@ -32,8 +33,10 @@ const ROLE_HEADER: &str = "x-hark-role";
 /// Pair and control bodies are a few dozen bytes.
 const BODY_LIMIT: usize = 16 * 1024;
 /// Sent with the phone page. The relay sends the same ones with its copy
-/// (`relay/src/index.ts`), so change them in both. The page is one file that
-/// talks only to the server it came from.
+/// (`relay/src/index.ts`), so change them in both. Only the relay also lets
+/// `blob:` scripts in, for the phone microphone, which no browser allows on this
+/// plain http page. The page is one file that talks only to the server it came
+/// from.
 const PAGE_HEADERS: [(HeaderName, &str); 4] = [
     (header::CACHE_CONTROL, "no-store"),
     (header::REFERRER_POLICY, "no-referrer"),
@@ -59,6 +62,8 @@ pub struct HttpConfig {
     pub key: String,
     /// Where Search looks things up. Without one, Search answers 503.
     pub search: Option<Searcher>,
+    /// Where the sound of a phone used as the microphone goes. Without one, none is taken.
+    pub mic: Option<Microphone>,
 }
 
 impl Default for HttpConfig {
@@ -68,6 +73,7 @@ impl Default for HttpConfig {
             host: "0.0.0.0".into(),
             key: String::new(),
             search: None,
+            mic: None,
         }
     }
 }
@@ -126,7 +132,7 @@ where
         .parse()
         .map_err(|e| CommandError::no_server(format_args!("HTTP has no address to listen on: {e}")))?;
 
-    let hub = Hub::new(config.key, sink, status, notify, config.search);
+    let hub = Hub::new(config.key, sink, status, notify, config.search, config.mic);
 
     let app = router(hub.clone());
 

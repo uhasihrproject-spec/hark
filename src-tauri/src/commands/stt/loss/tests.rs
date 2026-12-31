@@ -29,23 +29,23 @@ fn run(
 #[test]
 fn one_stall_is_told_once_when_it_ends_with_how_long_it_was() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("whisper");
+    let mut dropped = Dropped::new("whisper", false);
     assert_eq!(run(&mut dropped, start, 0, 5000, true), []);
     let told = run(&mut dropped, start, 5000, 5000, false);
-    assert_eq!(told, [(6980, audio_behind(true, 5000))]);
+    assert_eq!(told, [(6980, audio_behind(Why::Whisper, 5000))]);
     assert!(told[0].1.contains("about 5 seconds"), "{}", told[0].1);
 }
 
 #[test]
 fn a_loss_that_never_stops_is_told_after_ten_seconds_then_each_minute_with_its_length() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("whisper");
+    let mut dropped = Dropped::new("whisper", false);
     let told = run(&mut dropped, start, 0, 180_000, true);
-    let said = |at: u64| (at, audio_behind(true, at));
+    let said = |at: u64| (at, audio_behind(Why::Whisper, at));
     assert_eq!(told, [said(10_000), said(70_000), said(130_000)]);
     assert_eq!(
         dropped.tell(),
-        Some(audio_behind(true, 180_000)),
+        Some(audio_behind(Why::Whisper, 180_000)),
         "the whole stall at stop"
     );
 }
@@ -66,14 +66,14 @@ fn skip_every(dropped: &mut Dropped, every_ms: u64, ms: u64, count: u64) -> Vec<
 
 #[test]
 fn small_losses_a_minute_or_more_apart_add_up() {
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     // The capture skips 0.48 s once a minute: never one loss worth telling, but it adds up.
     // The first notice has 0.96 s. The next waits five minutes and has 2.4 s.
     let told = skip_every(&mut dropped, 60_000, 480, 7);
-    let first = audio_behind(false, 960);
+    let first = audio_behind(Why::Computer, 960);
     assert_eq!(
         told,
-        [(62_000, first), (362_000, audio_behind(false, 2400))]
+        [(62_000, first), (362_000, audio_behind(Why::Computer, 2400))]
     );
     assert_eq!(dropped.tell(), None, "nothing left at stop");
 }
@@ -91,7 +91,7 @@ fn seconds(told: &[(u64, String)]) -> u64 {
 
 #[test]
 fn a_trickle_is_told_every_few_minutes_with_what_it_added_up_to() {
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     // 0.16 s skipped every 20 s for 90 minutes is 43.2 s lost. No single loss is big, so
     // it is told once every five minutes, each time with what it came to.
     let told = skip_every(&mut dropped, 20_000, 160, 270);
@@ -113,7 +113,7 @@ fn a_trickle_is_told_every_few_minutes_with_what_it_added_up_to() {
 #[test]
 fn short_losses_close_together_are_told_within_a_minute_once_they_add_up() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     assert_eq!(dropped.frame(1500, None, start), None);
     assert_eq!(run(&mut dropped, start, 20, 3000, false).len(), 1);
     // Then 0.7 s every 5 s, each too short to tell soon on its own: 3 s gathers by 25 s.
@@ -138,7 +138,7 @@ fn short_losses_close_together_are_told_within_a_minute_once_they_add_up() {
 fn the_mic_is_lost_once_no_frame_has_come_for_two_seconds() {
     let (_capture, rx) = crossbeam_channel::bounded::<AudioFrame>(4);
     let (tx, _speech) = tokio::sync::mpsc::channel(4);
-    let (mut reading, mut dropped) = (Reading::new(), Dropped::new("deepgram"));
+    let (mut reading, mut dropped) = (Reading::new(false), Dropped::new("deepgram", false));
     let wait = Duration::from_millis(10);
     let mut quiet_for = |ms| {
         let last = Instant::now()
@@ -165,7 +165,7 @@ fn the_mic_is_lost_once_no_frame_has_come_for_two_seconds() {
 fn frames_that_arrive_while_a_notice_goes_out_keep_the_mic() {
     let (capture, rx) = crossbeam_channel::bounded::<AudioFrame>(4);
     let (tx, _speech) = tokio::sync::mpsc::channel(4);
-    let (mut dropped, mut reading) = (ended_loss(), Reading::new());
+    let (mut dropped, mut reading) = (ended_loss(), Reading::new(false));
     reading.last_frame_at = Instant::now().checked_sub(Duration::from_secs(3)).unwrap();
     // The thread stalls telling the loss, and the capture's frames queue up meanwhile.
     let say = |_: String| capture.send(frame_at(0.05)).unwrap();
@@ -184,7 +184,7 @@ fn frames_that_arrive_while_a_notice_goes_out_keep_the_mic() {
 fn a_held_up_thread_reads_its_queue_and_counts_what_the_capture_skipped() {
     let (capture, rx) = crossbeam_channel::bounded::<AudioFrame>(64);
     let (tx, _speech) = tokio::sync::mpsc::channel(128);
-    let (mut reading, mut dropped) = (Reading::new(), Dropped::new("deepgram"));
+    let (mut reading, mut dropped) = (Reading::new(false), Dropped::new("deepgram", false));
     let stamped = |ms| AudioFrame {
         timestamp_ms: ms,
         ..frame_at(0.05)
@@ -216,14 +216,14 @@ fn a_held_up_thread_reads_its_queue_and_counts_what_the_capture_skipped() {
     let ended = Instant::now() + Duration::from_secs(3);
     assert_eq!(
         dropped.frame(0, None, ended),
-        Some(audio_behind(false, 1220))
+        Some(audio_behind(Why::Computer, 1220))
     );
 }
 
 #[test]
 fn a_later_notice_of_a_stall_keeps_what_its_first_notice_counted() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("whisper");
+    let mut dropped = Dropped::new("whisper", false);
     assert_eq!(dropped.frame(1500, None, start), None);
     assert_eq!(run(&mut dropped, start, 20, 3000, false).len(), 1);
     // 3.5 s more waits out the minute, then a 12 s stall begins.
@@ -245,7 +245,7 @@ fn a_later_notice_of_a_stall_keeps_what_its_first_notice_counted() {
 #[test]
 fn a_loss_under_a_second_waits_five_minutes_after_a_notice() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     assert_eq!(dropped.frame(600, None, start), None);
     assert_eq!(run(&mut dropped, start, 20, 3000, false).len(), 1);
     assert_eq!(
@@ -254,13 +254,13 @@ fn a_loss_under_a_second_waits_five_minutes_after_a_notice() {
     );
     assert_eq!(run(&mut dropped, start, 20_020, 280_000, false), []);
     let told = run(&mut dropped, start, 300_020, 4000, false);
-    assert_eq!(told, [(302_000, audio_behind(false, 500))]);
+    assert_eq!(told, [(302_000, audio_behind(Why::Computer, 500))]);
 }
 
 /// Skips `ms` once every `every_ms` for ten minutes. Returns each notice and its ms, and
 /// what was left to tell at stop.
 fn ten_minutes_of(ms: u64, every_ms: u64) -> (Vec<(u64, String)>, u64) {
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     let told = skip_every(&mut dropped, every_ms, ms, 600_000 / every_ms);
     let rest = dropped.tell().map_or(0, |said| seconds(&[(0, said)]));
     (told, rest)
@@ -296,20 +296,20 @@ fn big_stalls_over_and_over_are_told_once_a_minute() {
 #[test]
 fn the_first_big_loss_after_a_quiet_minute_is_told_as_it_ends() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     let told = [
         dropped.frame(2000, None, start + Duration::from_secs(300)),
         run(&mut dropped, start, 300_020, 4000, false)
             .pop()
             .map(|(_, said)| said),
     ];
-    assert_eq!(told, [None, Some(audio_behind(false, 2000))]);
+    assert_eq!(told, [None, Some(audio_behind(Why::Computer, 2000))]);
 }
 
 #[test]
 fn a_second_lost_soon_after_a_notice_is_told_within_a_minute() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     assert_eq!(dropped.frame(600, None, start), None);
     assert_eq!(run(&mut dropped, start, 20, 3000, false).len(), 1);
     // 1.9 s is lost at 10 s: told with the next minute, not after five.
@@ -318,13 +318,13 @@ fn a_second_lost_soon_after_a_notice_is_told_within_a_minute() {
         None
     );
     let told = run(&mut dropped, start, 10_020, 60_000, false);
-    assert_eq!(told, [(62_000, audio_behind(false, 1900))]);
+    assert_eq!(told, [(62_000, audio_behind(Why::Computer, 1900))]);
 }
 
 #[test]
 fn a_second_and_a_half_after_a_long_stall_is_told_within_a_minute() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     let mut told = run(&mut dropped, start, 0, 30_000, true);
     told.extend(run(&mut dropped, start, 30_000, 3000, false));
     let last = told.last().map(|(at, _)| *at).unwrap();
@@ -346,7 +346,7 @@ fn a_second_and_a_half_after_a_long_stall_is_told_within_a_minute() {
 #[test]
 fn a_stall_just_over_ten_seconds_is_told_at_ten_and_in_full_as_it_ends() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("whisper");
+    let mut dropped = Dropped::new("whisper", false);
     let mut told = run(&mut dropped, start, 0, 12_000, true);
     told.extend(run(&mut dropped, start, 12_000, 3000, false));
     let at: Vec<u64> = told.iter().map(|(at, _)| *at).collect();
@@ -358,7 +358,7 @@ fn a_stall_just_over_ten_seconds_is_told_at_ten_and_in_full_as_it_ends() {
 #[test]
 fn a_pause_inside_a_whisper_stall_does_not_split_it() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("whisper");
+    let mut dropped = Dropped::new("whisper", false);
     let room = frame_at(0.003);
     assert_eq!(run(&mut dropped, start, 0, 2000, true), []);
     // The preacher pauses for 3 s while the channel stays full.
@@ -368,25 +368,25 @@ fn a_pause_inside_a_whisper_stall_does_not_split_it() {
     }
     assert_eq!(run(&mut dropped, start, 5000, 2000, true), []);
     let told = run(&mut dropped, start, 7000, 3000, false);
-    assert_eq!(told, [(8980, audio_behind(true, 4000))]);
+    assert_eq!(told, [(8980, audio_behind(Why::Whisper, 4000))]);
 }
 
 #[test]
 fn a_big_loss_soon_after_a_notice_waits_for_the_minute_to_be_over() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     assert_eq!(dropped.frame(600, None, start), None);
     assert_eq!(run(&mut dropped, start, 20, 3000, false).len(), 1);
     assert_eq!(run(&mut dropped, start, 20_000, 5000, true), []);
     assert_eq!(run(&mut dropped, start, 25_000, 30_000, false), []);
     let told = run(&mut dropped, start, 55_000, 10_000, false);
-    assert_eq!(told, [(62_000, audio_behind(false, 5000))]);
+    assert_eq!(told, [(62_000, audio_behind(Why::Computer, 5000))]);
 }
 
 #[test]
 fn a_long_stall_soon_after_a_notice_is_told_at_ten_seconds() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     assert_eq!(dropped.frame(600, None, start), None);
     assert_eq!(run(&mut dropped, start, 20, 3000, false).len(), 1);
     let told = run(&mut dropped, start, 20_000, 15_000, true);
@@ -395,16 +395,16 @@ fn a_long_stall_soon_after_a_notice_is_told_at_ten_seconds() {
 
 #[test]
 fn seconds_lost_are_rounded_to_the_nearest_and_never_zero() {
-    assert!(audio_behind(false, 300).contains("about 1 second of the sermon was lost"));
-    assert!(audio_behind(false, 1020).contains("about 1 second of the sermon was lost"));
-    assert!(audio_behind(false, 1500).contains("about 2 seconds of the sermon were lost"));
-    assert!(audio_behind(true, 1499).contains("about 1 second of the sermon wasn't"));
+    assert!(audio_behind(Why::Computer, 300).contains("about 1 second of the sermon was lost"));
+    assert!(audio_behind(Why::Computer, 1020).contains("about 1 second of the sermon was lost"));
+    assert!(audio_behind(Why::Computer, 1500).contains("about 2 seconds of the sermon were lost"));
+    assert!(audio_behind(Why::Whisper, 1499).contains("about 1 second of the sermon wasn't"));
 }
 
 #[test]
 fn a_dropped_breath_or_room_tone_is_not_told() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("whisper");
+    let mut dropped = Dropped::new("whisper", false);
     let room = frame_at(0.003);
     for at in 0..3000 {
         let now = start + Duration::from_millis(at * 20);
@@ -433,7 +433,7 @@ fn everything_deepgram_turns_away_counts() {
     let silence = frame_at(0.0);
     let told = |provider| {
         let start = Instant::now();
-        let mut dropped = Dropped::new(provider);
+        let mut dropped = Dropped::new(provider, false);
         for at in 0..25 {
             let _ = dropped.frame(0, Some(&silence), start + Duration::from_millis(at * 20));
         }
@@ -450,20 +450,20 @@ fn everything_deepgram_turns_away_counts() {
 #[test]
 fn a_small_loss_still_waiting_is_told_when_listening_stops() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("whisper");
+    let mut dropped = Dropped::new("whisper", false);
     assert_eq!(run(&mut dropped, start, 0, 1000, true), []);
     assert_eq!(run(&mut dropped, start, 1000, 3000, false).len(), 1);
     // 1 s more is lost soon after, which waits, then the operator stops.
     assert_eq!(run(&mut dropped, start, 10_000, 1000, true), []);
     assert_eq!(run(&mut dropped, start, 11_000, 3000, false), []);
-    assert_eq!(dropped.tell(), Some(audio_behind(true, 1000)));
+    assert_eq!(dropped.tell(), Some(audio_behind(Why::Whisper, 1000)));
     assert_eq!(dropped.tell(), None, "told once");
 }
 
 #[test]
 fn the_advice_follows_the_larger_cause() {
     let start = Instant::now();
-    let mut dropped = Dropped::new("whisper");
+    let mut dropped = Dropped::new("whisper", false);
     // A little speech next to a long capture skip blames the busy computer, not the model.
     assert_eq!(run(&mut dropped, start, 0, 20, true), []);
     assert_eq!(
@@ -471,13 +471,13 @@ fn the_advice_follows_the_larger_cause() {
         None
     );
     let told = run(&mut dropped, start, 40, 3000, false);
-    assert_eq!(told, [(2020, audio_behind(false, 2020))]);
+    assert_eq!(told, [(2020, audio_behind(Why::Computer, 2020))]);
 }
 
 #[test]
 fn forwarding_counts_turned_away_and_skipped_audio() {
     let (tx, mut rx) = tokio::sync::mpsc::channel(1);
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     let mut next_ms = 0;
     let start = Instant::now();
     let mut send = |at_ms| {
@@ -497,7 +497,7 @@ fn forwarding_counts_turned_away_and_skipped_audio() {
     // the capture skips 1.5 s, and the frame after the gap is turned away too.
     assert_eq!((0..25).filter_map(|n| send(n * 20)).count(), 0);
     assert_eq!(send(2000), None, "still going");
-    assert_eq!(dropped.tell(), Some(audio_behind(false, 2000)));
+    assert_eq!(dropped.tell(), Some(audio_behind(Why::Computer, 2000)));
     assert_eq!(rx.try_recv().map(|frame| frame.timestamp_ms), Ok(0));
 }
 
@@ -511,17 +511,17 @@ fn a_jump_in_the_capture_clock_is_audio_lost() {
     assert_eq!(gaps, [0, 0, 0, 40, 0]);
     // Frames the capture skipped are gone whatever they held, so a long gap is told.
     let start = Instant::now();
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     assert_eq!(dropped.frame(600, None, start), None);
     assert_eq!(
         run(&mut dropped, start, 20, 3000, false),
-        [(2000, audio_behind(false, 600))]
+        [(2000, audio_behind(Why::Computer, 600))]
     );
 }
 
 /// A loss that has already ended, told or not: 1.5 s skipped 5 s ago.
 fn ended_loss() -> Dropped {
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     let ago = Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
     assert_eq!(dropped.frame(1500, None, ago), None);
     dropped
@@ -531,13 +531,13 @@ fn ended_loss() -> Dropped {
 fn a_loss_that_ended_is_told_while_no_frames_arrive() {
     let (_capture, rx) = crossbeam_channel::bounded::<AudioFrame>(4);
     let (tx, _speech) = tokio::sync::mpsc::channel(4);
-    let (mut dropped, mut reading) = (ended_loss(), Reading::new());
+    let (mut dropped, mut reading) = (ended_loss(), Reading::new(false));
     let said = std::cell::RefCell::new(Vec::new());
     let say = |text: String| said.borrow_mut().push(text);
     let wait = Duration::from_millis(10);
     let pumped = pump(&rx, wait, &tx, &mut reading, &mut dropped, |_| (), &say);
     assert_eq!(pumped, Pumped::Quiet);
-    assert_eq!(*said.borrow(), [audio_behind(false, 1500)]);
+    assert_eq!(*said.borrow(), [audio_behind(Why::Computer, 1500)]);
     let pumped = pump(&rx, wait, &tx, &mut reading, &mut dropped, |_| (), &say);
     assert_eq!(
         (pumped, said.borrow().len()),
@@ -550,7 +550,7 @@ fn a_loss_that_ended_is_told_while_no_frames_arrive() {
 fn a_frame_is_seen_then_forwarded_and_a_dropped_sender_reports_closed() {
     let (capture, rx) = crossbeam_channel::bounded::<AudioFrame>(4);
     let (tx, mut speech) = tokio::sync::mpsc::channel(4);
-    let (mut dropped, mut reading) = (ended_loss(), Reading::new());
+    let (mut dropped, mut reading) = (ended_loss(), Reading::new(false));
     let wait = Duration::from_millis(10);
     capture.send(frame_at(0.05)).unwrap();
     let seen = std::cell::Cell::new(false);
@@ -561,7 +561,7 @@ fn a_frame_is_seen_then_forwarded_and_a_dropped_sender_reports_closed() {
     assert_eq!((pumped, seen.get()), (Pumped::Frame, true));
     assert_eq!(
         *said.borrow(),
-        [audio_behind(false, 1500)],
+        [audio_behind(Why::Computer, 1500)],
         "a frame tells an ended loss"
     );
     assert!(
@@ -579,7 +579,7 @@ fn loss_still_waiting_when_the_capture_closes_is_told_at_stop() {
     let (tx, _speech) = tokio::sync::mpsc::channel(4);
     let now = Instant::now();
     let ago = |secs| now.checked_sub(Duration::from_secs(secs)).unwrap();
-    let mut dropped = Dropped::new("deepgram");
+    let mut dropped = Dropped::new("deepgram", false);
     // A notice went out 3 s ago, so this 1.5 s, lost 1 s ago, waits for the minute.
     assert_eq!(dropped.frame(600, None, ago(5)), None);
     assert!(dropped.frame(0, None, ago(3)).is_some());
@@ -592,14 +592,14 @@ fn loss_still_waiting_when_the_capture_closes_is_told_at_stop() {
         &rx,
         wait,
         &tx,
-        &mut Reading::new(),
+        &mut Reading::new(false),
         &mut dropped,
         |_| (),
         &say,
     );
     assert_eq!((pumped, said.borrow().len()), (Pumped::Closed, 0));
     tell_at_stop(&mut dropped, &say);
-    assert_eq!(*said.borrow(), [audio_behind(false, 1500)]);
+    assert_eq!(*said.borrow(), [audio_behind(Why::Computer, 1500)]);
 }
 
 #[test]
@@ -608,14 +608,14 @@ fn a_loss_that_ended_is_told_while_capture_is_being_rebuilt() {
     let say = |text: String| said.borrow_mut().push(text);
     let mut dropped = ended_loss();
     pause_before_retry(&mut dropped, &say, Duration::from_millis(1));
-    assert_eq!(*said.borrow(), [audio_behind(false, 1500)]);
+    assert_eq!(*said.borrow(), [audio_behind(Why::Computer, 1500)]);
 }
 
 #[test]
 fn falling_behind_gives_advice_that_fits_the_provider() {
     let start = Instant::now();
     let told = |provider: &str, lose: bool| {
-        let mut dropped = Dropped::new(provider);
+        let mut dropped = Dropped::new(provider, false);
         if !lose {
             assert_eq!(dropped.frame(600, None, start), None);
         }
@@ -641,4 +641,27 @@ fn falling_behind_gives_advice_that_fits_the_provider() {
             "{provider}"
         );
     }
+}
+
+#[test]
+fn sound_a_phone_threw_away_is_put_down_to_its_connection() {
+    let mut dropped = Dropped::new("whisper", true);
+    let (began, frame) = (Instant::now(), frame_at(0.1));
+    // Three seconds the phone couldn't send, as a gap in its packets.
+    assert_eq!(dropped.frame(3000, None, began), None);
+    let told = dropped.frame(0, None, began + LOSS_ENDED).unwrap();
+    assert_eq!(told, audio_behind(Why::Phone, 3000));
+    assert!(told.contains("phone had a weak connection, so about 3 seconds"));
+    // Whisper falling behind is still Whisper's.
+    let later = began + Duration::from_secs(120);
+    for n in 0..100 {
+        let _ = dropped.frame(0, Some(&frame), later + Duration::from_millis(n * 20));
+    }
+    assert_eq!(dropped.tell(), Some(audio_behind(Why::Whisper, 2000)));
+}
+
+#[test]
+fn a_phone_may_stall_longer_than_a_device_before_it_counts_as_gone() {
+    assert_eq!(Reading::new(false).quiet, MIC_QUIET);
+    assert!(Reading::new(true).quiet > Duration::from_secs(4));
 }

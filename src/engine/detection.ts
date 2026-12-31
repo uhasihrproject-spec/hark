@@ -26,6 +26,7 @@ import type {
   Verse,
 } from "@/types"
 import { heardTitle, heardVerses, markPracticeHeard, spanOf } from "./heard-today"
+import { inHand, startInHand } from "./in-hand"
 import { island } from "./island"
 import { notify } from "./notify"
 import { all } from "./tauri"
@@ -150,29 +151,16 @@ function onAir() {
   return programShows(useBroadcastStore.getState(), liveItem, liveSlideIndex) ? liveItem : null
 }
 
-/** Where a verse is, without its words. */
-type Place = Pick<Verse, "translation_id" | "book_number" | "chapter" | "verse">
-
-/**
- * The room can already see what a card would offer, so offering it would be
- * noise. One verse counts only on the slide on Program: a passage spans
- * several slides, so a verse on a later slide of it is still offered. Verses
- * of a passage count anywhere in the passage on air, and a chapter counts
- * when a passage from it is on air. Another translation is always offered.
- */
-function onAirAlready(verses: Place[], chapterOnly: boolean): boolean {
+/** The room is on this very verse, in any Bible. A passage counts only on the slide with it. */
+function verseOnAir(verse: Verse): boolean {
   const live = onAir()
   if (live?.kind !== "scripture") return false
-  const same = (a: Place, b: Place) =>
-    a.translation_id === b.translation_id &&
-    a.book_number === b.book_number &&
-    a.chapter === b.chapter &&
-    (chapterOnly || a.verse === b.verse)
-  if (chapterOnly) return live.verses.some((v) => verses.some((d) => same(v, d)))
-  if (!verses.every((d) => live.verses.some((v) => same(v, d)))) return false
-  if (verses.length > 1) return true
+  const there = live.verses.some(
+    (v) =>
+      v.book_number === verse.book_number && v.chapter === verse.chapter && v.verse === verse.verse,
+  )
   const slide = useBroadcastStore.getState().program
-  return !!slide?.segments.some((s) => s.verseNumber === verses[0]?.verse)
+  return there && !!slide?.segments.some((s) => s.verseNumber === verse.verse)
 }
 
 /** What On screen held when a passage was last named, until something else goes on screen. */
@@ -208,6 +196,8 @@ interface Heard {
   autoQueued: boolean
   /** No hit of it named its chapter, so a song put up since may be what was meant. */
   fromMemory: boolean
+  /** The room has it in a Bible the preacher isn't reading from, so it is worth a card. */
+  inAnotherBible?: boolean
 }
 
 /** The heard card's key: the verses it offers, or the chapter. */
@@ -217,10 +207,10 @@ function heardKey({ verses, chapterOnly }: Heard): string {
   return chapterOnly ? `chapter:${where}` : `verse:${where}:${verses.map((v) => v.verse).join(",")}`
 }
 
-/** Offer what was heard on the heard card, unless the room already sees it. */
+/** Offer what was heard on the heard card, unless the operator already has it. */
 function offerHeard(heard: Heard, seq: number, maybe: boolean): void {
-  const { verses, title, chapterOnly } = heard
-  if (!verses[0] || onAirAlready(verses, chapterOnly)) return
+  const { verses, title, chapterOnly, inAnotherBible } = heard
+  if (!verses[0] || (!inAnotherBible && inHand(verses, chapterOnly))) return
   island.hear({
     key: heardKey(heard),
     seq,
@@ -282,12 +272,12 @@ async function loadHeard(group: DetectionResult[]): Promise<Heard | null | undef
   }
 }
 
-/** What was heard in one chapter is what the room sees now, in the Bible picked now. */
-function hitsOnAir(group: DetectionResult[]): boolean {
-  const translation_id = useBibleStore.getState().activeTranslationId
-  const places = group.flatMap((d) => spanOf(d).map((verse) => ({ ...d, translation_id, verse })))
-  return onAirAlready(places, !!group[0]?.is_chapter_only)
-}
+/** The operator already has all that these hits of one chapter name. */
+const hitsInHand = (hits: DetectionResult[]) =>
+  inHand(
+    hits.flatMap((d) => spanOf(d).map((verse) => ({ ...d, verse }))),
+    !!hits[0]?.is_chapter_only,
+  )
 
 /** Hark is sure of what it heard, but its words can't be read, so no card comes up. */
 function sayUnread(name: string, where: "Bible" | "song") {
@@ -331,7 +321,7 @@ export async function handleDetections(detections: DetectionResult[]): Promise<v
   const newest = batch === heard
 
   const unread = groups.find(
-    (g, i) => passages[i] === undefined && !g.some((d) => isMaybe(d.confidence)) && !hitsOnAir(g),
+    (g, i) => passages[i] === undefined && !g.some((d) => isMaybe(d.confidence)) && !hitsInHand(g),
   )
   if (unread && newest) sayUnread(unread[0]!.verse_ref, "Bible")
 
@@ -627,10 +617,13 @@ function listReading(advance: ReadingAdvance, verse_ref: string): void {
  * cooldown goes live when it ends, unless something newer was heard, anything
  * was cued into Preview or Live was touched by hand in the meantime, or
  * listening stopped. The text is from the chapter reading mode loaded, so it
- * keeps that chapter's translation even after the picker moves on.
+ * is labelled with that chapter's translation, whatever the picker says. A
+ * verse out already that comes again in another Bible goes live only in place
+ * of itself: what the operator put up since stays.
  */
 export function handleReadingAdvance(advance: ReadingAdvance): void {
   if (advance.book_number <= 0 || transcription.testOnly() || practicing()) return
+  const waiting = cancelHeld !== undefined
   cancelHeld?.()
   const seq = ++heard
   const verse: Verse = {
@@ -645,11 +638,15 @@ export function handleReadingAdvance(advance: ReadingAdvance): void {
   }
   // Inside the passage on screen: the operator can page to it, so no card, and
   // no row in Heard today, which a long reading would fill.
-  // Hands-off mode steps the passage to it instead of replacing it.
-  if (followLivePassage(verse, mayTake())) return
+  // Hands-off mode steps the passage to it instead of replacing it. A verse
+  // that only comes again in another Bible moves nothing: the operator may have
+  // paged on since.
+  if (followLivePassage(verse, mayTake() && !advance.reworded)) return
   const title = `${advance.book_name} ${advance.chapter}:${advance.verse}`
-  listReading(advance, title)
-  if (!mayTake() || songSinceNamed()) {
+  if (!inHand([verse], false)) listReading(advance, title)
+  const inAnotherBible = advance.reworded && verseOnAir(verse)
+  const replaces = !advance.reworded || waiting || inAnotherBible
+  if (!mayTake() || songSinceNamed() || !replaces) {
     offerHeard(
       {
         verses: [verse],
@@ -658,6 +655,7 @@ export function handleReadingAdvance(advance: ReadingAdvance): void {
         confidence: 1,
         autoQueued: true,
         fromMemory: true,
+        inAnotherBible,
       },
       seq,
       false,
@@ -696,8 +694,11 @@ function onDetection<T>(event: string, handler: (data: T) => void): () => void {
 export function startDetectionEvents(): () => void {
   return all([
     onDetection<DetectionResult[]>("verse_detections", (detections) => {
-      useDetectionStore.getState().addDetections(detections)
-      if (practicing()) markPracticeHeard()
+      const practice = practicing()
+      // What the operator already has makes no new row, and moves none up.
+      const news = practice ? detections : detections.filter((d) => !hitsInHand([d]))
+      if (news.length > 0) useDetectionStore.getState().addDetections(news)
+      if (practice) markPracticeHeard()
       void handleDetections(detections)
     }),
     onDetection<SongDetectionResult[]>("song_detections", (detections) => {
@@ -710,6 +711,7 @@ export function startDetectionEvents(): () => void {
     onDetection<null>("quotes_unread", handleQuotesUnread),
     onDetection<null>("bible_unread", handleBibleUnread),
     onDetection<ReadingAdvance>("reading_mode_verse", handleReadingAdvance),
+    startInHand(),
     useScheduleStore.subscribe((s, p) => {
       if (s.liveItem?.id !== p.liveItem?.id) namedOver = undefined
     }),

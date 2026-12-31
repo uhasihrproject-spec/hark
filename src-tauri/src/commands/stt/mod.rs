@@ -16,6 +16,7 @@ mod session;
 mod translation;
 #[cfg(feature = "whisper")]
 mod whisper_slot;
+mod wording;
 
 use std::sync::atomic::Ordering;
 use std::sync::Mutex;

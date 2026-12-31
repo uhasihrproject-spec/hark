@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest"
-import { formatRemaining } from "@/lib/countdown"
+import { afterEach, describe, it, expect, vi } from "vitest"
+import { formatRemaining, showTimeLeft } from "@/lib/countdown"
 
 describe("formatRemaining", () => {
   it("formats sub-hour durations as m:ss", () => {
@@ -21,5 +21,30 @@ describe("formatRemaining", () => {
   it("formats durations of an hour or more as h:mm:ss", () => {
     expect(formatRemaining(3_600_000)).toBe("1:00:00")
     expect(formatRemaining(3_661_000)).toBe("1:01:01")
+  })
+})
+
+describe("showTimeLeft", () => {
+  afterEach(() => vi.useRealTimers())
+
+  it("writes each second down to zero, then says so once and rests", () => {
+    vi.useFakeTimers()
+    const el = { textContent: "" } as HTMLElement
+    const ended = vi.fn()
+    showTimeLeft(el, Date.now() + 2_500, ended)
+    expect(el.textContent).toBe("0:03")
+    vi.advanceTimersByTime(600)
+    expect(el.textContent).toBe("0:02")
+    vi.advanceTimersByTime(2_000)
+    expect(el.textContent).toBe("0:00")
+    expect(ended).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("stops when told to", () => {
+    vi.useFakeTimers()
+    const stop = showTimeLeft({ textContent: "" } as HTMLElement, Date.now() + 5_000)
+    stop()
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

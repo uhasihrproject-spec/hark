@@ -13,7 +13,7 @@ assert.deepEqual(rows("PRAGMA foreign_key_check"), [])
 assert.deepEqual(rows("SELECT abbreviation FROM translations"), [["KJV"]])
 assert.deepEqual(rows("SELECT slug FROM hymnals ORDER BY slug"), [["popular"], ["sda"]])
 assert.deepEqual(rows("SELECT hymnal_slug, COUNT(*) FROM songs GROUP BY hymnal_slug ORDER BY 1"), [
-  ["popular", 173],
+  ["popular", 174],
   ["sda", 694],
 ])
 assert.deepEqual(rows("SELECT rowid FROM songs_fts EXCEPT SELECT id FROM songs"), [])

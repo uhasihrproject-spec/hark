@@ -138,3 +138,54 @@ export function drawTextDecorationLine(
   ctx.stroke()
   ctx.restore()
 }
+
+/** How wide each word draws in the font set on the canvas. A word that comes back is measured once. */
+export function wordWidths(ctx: CanvasRenderingContext2D, words: string[]): number[] {
+  const seen = new Map<string, number>()
+  return words.map((word) => {
+    let w = seen.get(word)
+    if (w === undefined) seen.set(word, (w = ctx.measureText(word).width))
+    return w
+  })
+}
+
+/**
+ * How many lines words this wide take, breaking where {@link wrapText} does.
+ * It only adds, so many widths can be tried for the cost of measuring once.
+ */
+export function rowCount(widths: number[], space: number, maxWidth: number): number {
+  let rows = 1
+  let line = -space
+  for (const w of widths) {
+    if (line + space + w > maxWidth && line > 0) {
+      rows++
+      line = w
+    } else line += space + w
+  }
+  return rows
+}
+
+/**
+ * {@link wrapText} with its lines made about as long as each other, for
+ * centred words. The lines are no more in number, so nothing gets taller.
+ */
+export const wrapEven: typeof wrapText = (ctx, text, maxWidth) => {
+  const full = wrapText(ctx, text, maxWidth)
+  if (full.length < 2 || text.includes("\n")) return full
+  const words = text.split(" ")
+  const widths = wordWidths(ctx, words)
+  const space = ctx.measureText(" ").width
+  let low = Math.floor(widths.reduce((sum, w) => sum + w + space, -space) / full.length)
+  let high = Math.floor(maxWidth)
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (rowCount(widths, space, mid) <= full.length) high = mid
+    else low = mid + 1
+  }
+  const width = new Map(words.map((word, i) => [word, widths[i]!]))
+  const even = wrapText(ctx, text, high, (line) =>
+    line.split(" ").reduce((sum, word) => sum + width.get(word)! + space, -space),
+  )
+  const fits = (line: string) => ctx.measureText(line).width <= maxWidth
+  return even.length <= full.length && even.every(fits) ? even : full
+}

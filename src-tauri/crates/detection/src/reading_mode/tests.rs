@@ -1672,3 +1672,60 @@ fn a_verse_named_after_a_verse_with_no_number_is_followed() {
         assert_eq!(advance, Some(verse), "{said}");
     }
 }
+
+/// Acts 15:28-31 in the World English Bible.
+fn sample_verses_reworded() -> Vec<(i32, String)> {
+    [
+        (28, "For it seemed good to the Holy Spirit, and to us, to lay no greater burden on you than these necessary things:"),
+        (29, "that you abstain from things sacrificed to idols, from blood, from things strangled, and from sexual immorality, from which if you keep yourselves, it will be well with you. Farewell."),
+        (30, "So, when they were sent off, they came to Antioch. Having gathered the multitude together, they delivered the letter."),
+        (31, "When they had read it, they rejoiced over the encouragement."),
+    ]
+    .map(|(verse, text)| (verse, text.to_string()))
+    .to_vec()
+}
+
+#[test]
+fn a_reading_goes_on_in_another_bible_from_the_same_place() {
+    let mut rm = ReadingMode::new();
+    assert!(rm.start(1, 44, "Acts", 15, 28, sample_verses()));
+    rm.check_transcript("it seemed good to the Holy Ghost and to us to lay upon you no greater burden than these necessary things");
+    let went_on = rm.check_transcript("that ye abstain from meats offered to idols and from blood and from things strangled");
+    assert_eq!(went_on.map(|verse| (verse.verse, verse.reworded)), Some((29, false)));
+
+    assert!(rm.reword(2, sample_verses_reworded()));
+    assert_eq!((rm.translation_id(), rm.current_verse()), (2, Some(29)));
+    let again = rm.again().expect("the verse being read");
+    assert_eq!((again.translation_id, again.verse, again.reworded), (2, 29, true));
+    assert!(again.verse_text.starts_with("that you abstain from things sacrificed"), "{}", again.verse_text);
+
+    let next = rm.check_transcript("so when they were sent off they came to Antioch having gathered the multitude together");
+    assert_eq!(next.map(|verse| (verse.translation_id, verse.verse, verse.reworded)), Some((2, 30, false)));
+}
+
+#[test]
+fn a_reading_stays_in_its_bible_when_the_other_lacks_the_verse() {
+    let mut rm = ReadingMode::new();
+    assert!(rm.start(1, 44, "Acts", 15, 29, sample_verses()));
+    let mut lacks = sample_verses_reworded();
+    lacks[1].1.clear();
+    assert!(!rm.reword(2, lacks));
+    assert!(!rm.reword(2, vec![]));
+    assert_eq!((rm.translation_id(), rm.current_verse()), (1, Some(29)));
+    assert!(rm.check_transcript("so when they were dismissed they came to Antioch and when they had gathered the multitude").is_some());
+}
+
+#[test]
+fn a_verse_that_never_went_out_or_was_read_a_while_ago_is_not_offered_again() {
+    let mut rm = ReadingMode::new();
+    assert!(rm.start(1, 44, "Acts", 15, 28, sample_verses()));
+    // A chapter named alone waits for its first verse to be read.
+    rm.named("Acts 15", true);
+    assert!(rm.reword(2, sample_verses_reworded()));
+    assert!(rm.again().is_none());
+
+    assert!(rm.start(1, 44, "Acts", 15, 28, sample_verses()));
+    assert!(rm.again().is_some());
+    rm.last_match_time = Instant::now().checked_sub(STILL_ON_VERSE).unwrap();
+    assert!(rm.again().is_none());
+}

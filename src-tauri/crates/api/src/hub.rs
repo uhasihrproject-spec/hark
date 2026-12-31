@@ -8,6 +8,7 @@ use tokio::sync::watch;
 
 use crate::command::{allowed, Asked, ByRole, CommandSink, RemoteCommand, Role, Source};
 use crate::error::CommandError;
+use crate::mic::Microphone;
 use crate::pairing::{Attempt, CodeInfo, CodeStore};
 use crate::search::{clean_query, SearchKind, Searcher};
 use crate::status::{SharedStatus, StatusSnapshot};
@@ -154,6 +155,8 @@ pub enum Notice {
     Relay { run: u64, state: RelayState },
     /// A phone paired, and got this role.
     Paired(Via, Role),
+    /// A phone is there to be the microphone, or has gone.
+    Mic { ready: bool },
 }
 
 impl Notice {
@@ -178,6 +181,7 @@ impl Notice {
                 };
                 ("remote:paired", json!({ "source": source, "role": role.as_str() }))
             }
+            Self::Mic { ready } => ("remote:mic", json!({ "ready": ready })),
         }
     }
 }
@@ -236,6 +240,9 @@ pub struct Hub {
     relay_id: Mutex<(String, String)>,
     /// Where Search looks things up. `None` in a build with no databases.
     searcher: Option<Searcher>,
+    /// Where a phone's sound goes, and whether a phone is there to send it.
+    mic: Option<Microphone>,
+    mic_ready: Mutex<bool>,
     /// Lookups running now. A phone typing fast can't queue more than a few.
     searching: Arc<tokio::sync::Semaphore>,
     /// Tests wait on it for a request to get past the key check.
@@ -250,6 +257,7 @@ impl Hub {
         status: SharedStatus,
         notify: Notify,
         searcher: Option<Searcher>,
+        mic: Option<Microphone>,
     ) -> Arc<Self> {
         Arc::new(Self {
             sink,
@@ -267,6 +275,8 @@ impl Hub {
             stopped: watch::channel(false).0,
             relay_id: Mutex::new((uuid::Uuid::new_v4().simple().to_string(), new_key())),
             searcher,
+            mic,
+            mic_ready: Mutex::new(false),
             searching: Arc::new(tokio::sync::Semaphore::new(SEARCHES_AT_ONCE)),
             #[cfg(test)]
             admitted: tokio::sync::Notify::new(),
@@ -435,6 +445,7 @@ impl Hub {
             }
             self.key.send_replace(keys);
         }
+        self.set_mic_ready(false);
         self.zero_clients();
         operator
     }
@@ -496,6 +507,33 @@ impl Hub {
     /// Operator phones through the relay only.
     pub(crate) fn relay_operators(&self) -> u32 {
         self.clients.lock().unwrap_or_else(PoisonError::into_inner).relay.operator
+    }
+
+    /// A phone is there to be the microphone, or has gone. After this says it has gone, no
+    /// more of its sound gets in.
+    pub(crate) fn set_mic_ready(&self, ready: bool) {
+        let Some(Microphone(mic)) = &self.mic else { return };
+        let mut now = self.mic_ready.lock().unwrap_or_else(PoisonError::into_inner);
+        if *now == ready {
+            return;
+        }
+        *now = ready;
+        mic.ready(ready);
+        self.notify(Notice::Mic { ready });
+    }
+
+    /// Sound from the phone that is the microphone.
+    pub(crate) fn mic_packet(&self, bytes: &[u8]) {
+        if let Some(Microphone(mic)) = &self.mic {
+            if *self.mic_ready.lock().unwrap_or_else(PoisonError::into_inner) {
+                mic.packet(bytes);
+            }
+        }
+    }
+
+    /// Whether Hark is listening to the phone. Never changes in a build with no microphone.
+    pub(crate) fn watch_mic_wanted(&self) -> watch::Receiver<bool> {
+        self.mic.as_ref().map_or_else(|| watch::channel(false).1, |mic| mic.0.wanted())
     }
 
     /// Whether the screen is blanked, and its `screen_rev`, as last pushed.
@@ -585,6 +623,7 @@ impl Hub {
         for role in Role::BOTH {
             self.retire_code(role);
         }
+        self.set_mic_ready(false);
         self.zero_clients();
         self.clear_picture();
     }

@@ -61,11 +61,11 @@ fn enter_chapter(
 }
 
 /// A chapter's verses, as `(verse_number, text)`.
-type Chapter = Vec<(i32, String)>;
+pub(super) type Chapter = Vec<(i32, String)>;
 
 /// A whole chapter in the active translation, with that translation's ID. It's
 /// empty when the translation doesn't have the chapter.
-fn read_chapter(
+pub(super) fn read_chapter(
     state: &Mutex<AppState>,
     book_number: i32,
     chapter: i32,

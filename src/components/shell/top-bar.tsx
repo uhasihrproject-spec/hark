@@ -9,6 +9,7 @@ import {
   MoonIcon,
   PaletteIcon,
   PlusIcon,
+  QrCodeIcon,
   RemoveFormattingIcon,
   SettingsIcon,
   SmartphoneIcon,
@@ -20,7 +21,7 @@ import { BroadcastSettings } from "@/components/broadcast/windows"
 import { ScreensMenu } from "@/components/broadcast/screens-menu"
 import { CountdownDialog } from "@/components/controls/countdown-dialog"
 import { DeskButton } from "@/components/desks/desk-menu"
-import { ThemeDesigner } from "@/components/lazy"
+import { PreacherScriptures, SermonNotes, ThemeDesigner } from "@/components/lazy"
 import { Overlay } from "@/components/overlay"
 import { SettingsDialog } from "@/components/settings/settings-dialog"
 import { Button } from "@/components/ui/button"
@@ -44,9 +45,17 @@ import { toggleMode, useMode } from "@/lib/mode"
 import { openSettings, restoreSettingsFocus, useSettingsDialogStore } from "@/lib/settings-dialog"
 import { cn } from "@/lib/utils"
 import { useAlerts } from "@/stores/alert-store"
-import { isCleared, isHeld, isLogoUp, isOnAir, useBroadcastStore } from "@/stores/broadcast-store"
+import {
+  hasCountdown,
+  isCleared,
+  isHeld,
+  isLogoUp,
+  isOnAir,
+  useBroadcastStore,
+} from "@/stores/broadcast-store"
 import { roomShowsRetained, useOutputStore } from "@/stores/output-store"
 import { useRemoteStore } from "@/stores/remote-store"
+import { openSermonNotes } from "@/stores/sermon-notes-store"
 import { useSettingsStore } from "@/stores/settings-store"
 import { useSoundBackground } from "@/stores/sound-background-store"
 import { useUiStore } from "@/stores/ui-store"
@@ -190,6 +199,8 @@ export function TopBar() {
         />
       </Overlay>
       <ThemeDesigner onCloseAutoFocus={backToMore} />
+      <SermonNotes onCloseAutoFocus={backToMore} />
+      <PreacherScriptures />
     </header>
   )
 }
@@ -466,7 +477,7 @@ function AddPiece() {
   )
 }
 
-/** Things used once a service: the countdown, the theme designer, the mode and, in a narrow window, Settings. */
+/** Things used once a service: the countdown, the notes, the theme designer, the mode and, in a narrow window, Settings. */
 function MoreMenu({
   trigger,
   onCountdown,
@@ -475,10 +486,8 @@ function MoreMenu({
   onCountdown: () => void
 }) {
   const mode = useMode()
-  // A countdown held behind Blank screen counts too, so it can be stopped without going back on air.
-  const counting = useBroadcastStore(
-    (s) => s.programCountdown !== null || s.preBlackCountdown !== null,
-  )
+  // One held behind Blank screen or running out of sight counts too, so it can be stopped without going back on air.
+  const counting = useBroadcastStore(hasCountdown)
 
   return (
     <DropdownMenu>
@@ -509,6 +518,10 @@ function MoreMenu({
         >
           {counting ? <TimerOffIcon /> : <TimerIcon />}
           {counting ? "Stop the countdown" : "Start a countdown"}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={openSermonNotes}>
+          <QrCodeIcon />
+          Share sermon notes
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => useBroadcastStore.getState().setDesignerOpen(true)}>
           <PaletteIcon />

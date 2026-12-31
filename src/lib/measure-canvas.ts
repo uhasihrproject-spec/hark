@@ -65,7 +65,7 @@ export function onFontsLoaded(listener: () => void): () => void {
  * minus the room the reference takes. Mirrors `computeVerseLayoutMetrics`,
  * kept ctx-free so it runs without a canvas.
  */
-function verseBox(theme: BroadcastTheme): { width: number; height: number } {
+export function verseBox(theme: BroadcastTheme): { width: number; height: number } {
   const { layout: L, resolution: res } = theme
   const bgW = (L.backgroundWidth / 100) * res.width
   const bgH = (L.backgroundHeight / 100) * res.height

@@ -60,6 +60,12 @@ export interface ProgramState {
   programSlide: Slide | null
   /** A live pre-service countdown. Never shown together with a verse, media or slide. */
   programCountdown: CountdownState | null
+  /**
+   * A countdown running out of sight, since something else took the screen. The
+   * room doesn't see it. There is only ever one countdown: here, on screen, or
+   * held by Blank.
+   */
+  waitingCountdown: CountdownState | null
   programKind: ThemeKind | null
   /**
    * Counts every screen command: Take, a slide put on screen, Clear, Black
@@ -103,7 +109,9 @@ export interface ProgramState {
   clearProgram: () => void
   /** Put a pre-service countdown live (replaces any current program content). */
   startCountdown: (countdown: CountdownState) => void
-  /** Clear the live countdown (goes to black). */
+  /** Put the countdown running out of sight back on screen. */
+  resumeCountdown: () => void
+  /** Stop the countdown wherever it is. On screen it goes to black, and out of sight the room sees no change. */
   stopCountdown: () => void
   /**
    * Re-push the current program to the output window (after it opens / theme

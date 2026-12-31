@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { PHONE_MIC } from "@/lib/phone-mic"
 
 const mockGet = vi.fn()
 const mockSet = vi.fn()
@@ -84,6 +85,7 @@ describe("settings store", () => {
       audioDeviceId: { id: "usb-mic" },
       gain: "loud",
       addHeardToSchedule: "no",
+      matchBible: "no",
       autoTake: "false",
       sttProvider: "siri",
       saveTranscripts: 1,
@@ -110,6 +112,7 @@ describe("settings store", () => {
       audioDeviceId: "usb-mic",
       gain: 0,
       addHeardToSchedule: false,
+      matchBible: false,
       autoTake: true,
       confidenceThreshold: 0.93,
       sttProvider: "deepgram",
@@ -125,6 +128,7 @@ describe("settings store", () => {
       tourOffered: true,
       hotkeys: { blank: "KeyH" },
       keyLayout: 2,
+      fillScreen: false,
       keepWordsLarge: false,
       wordSize: 140,
       summariesEnabled: false,
@@ -160,6 +164,42 @@ describe("settings store", () => {
     await hydrateSettings()
 
     expect(useSettingsStore.getState().hotkeys).toEqual({ blank: "KeyH" })
+  })
+
+  it("never saves the phone as the mic, and keeps the computer's own mic from before it", async () => {
+    mockGet.mockImplementation(async (key: string) => (key === "audioDeviceId" ? "usb-mic" : null))
+    const { hydrateSettings, useSettingsStore } = await import("./settings-store")
+    await hydrateSettings()
+    const { setAudioDeviceId } = useSettingsStore.getState()
+    setAudioDeviceId(PHONE_MIC)
+    // Choosing it twice must not make the phone its own way back.
+    setAudioDeviceId(PHONE_MIC)
+    await flushSave()
+
+    expect(useSettingsStore.getState()).toMatchObject({
+      audioDeviceId: PHONE_MIC,
+      micBeforePhone: "usb-mic",
+    })
+    expect(mockSet).toHaveBeenCalledWith("audioDeviceId", "usb-mic")
+    expect(mockSet).not.toHaveBeenCalledWith("audioDeviceId", PHONE_MIC)
+  })
+
+  it("fills the screen by default, saves Fill the screen and loads it back", async () => {
+    mockGet.mockImplementation(async (key: string) => (key === "fillScreen" ? "yes" : null))
+    const first = await import("./settings-store")
+    await first.hydrateSettings()
+    // A saved value that is not on or off falls back to on.
+    expect(first.useSettingsStore.getState().fillScreen).toBe(true)
+
+    first.useSettingsStore.getState().setFillScreen(false)
+    await flushSave()
+    expect(mockSet).toHaveBeenCalledWith("fillScreen", false)
+
+    vi.resetModules()
+    mockGet.mockImplementation(async (key: string) => (key === "fillScreen" ? false : null))
+    const next = await import("./settings-store")
+    await next.hydrateSettings()
+    expect(next.useSettingsStore.getState().fillScreen).toBe(false)
   })
 
   it("keeps words large by default, saves Keep words large and loads it back", async () => {
@@ -749,6 +789,19 @@ describe("settings store", () => {
     const { hydrateSettings } = await import("./settings-store")
     await hydrateSettings()
     expect(mockInvoke).toHaveBeenCalledWith("set_number_hymnal", { slug: "hymnal360" })
+  })
+
+  it("tells Rust whether to change to the Bible being read, at launch and when it changes", async () => {
+    mockGet.mockImplementation(async (key: string) => (key === "matchBible" ? false : null))
+    const { hydrateSettings, useSettingsStore } = await import("./settings-store")
+    expect(useSettingsStore.getState().matchBible).toBe(true)
+    await hydrateSettings()
+    expect(mockInvoke).toHaveBeenCalledWith("set_match_bible", { on: false })
+
+    useSettingsStore.getState().setMatchBible(true)
+    expect(mockInvoke).toHaveBeenLastCalledWith("set_match_bible", { on: true })
+    await flushSave()
+    expect(mockSet).toHaveBeenCalledWith("matchBible", true)
   })
 
   it("every hymnal is on until one is turned off", async () => {

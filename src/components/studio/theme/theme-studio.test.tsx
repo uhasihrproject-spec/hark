@@ -37,6 +37,7 @@ import { EMPTY_KIT, useBrandStore } from "@/stores/brand-store"
 import { useOutputStore } from "@/stores/output-store"
 import { useSettingsStore } from "@/stores/settings-store"
 import { filterCss } from "@/lib/element-look"
+import { asShown } from "./as-shown"
 import { themeUi, useThemeUi } from "./studio-ui"
 import { SAMPLES } from "./samples"
 import { STOCK_LOOKS } from "./looks"
@@ -233,7 +234,8 @@ function outputRender(theme: BroadcastTheme, like: HTMLCanvasElement): HTMLCanva
   c.width = like.width
   c.height = like.height
   const ctx = c.getContext("2d")!
-  renderVerse(ctx, theme, SAMPLES[0].verse, { scale: themeUi.get().fitScale })
+  // The output is handed words already sized to fill the screen.
+  renderVerse(ctx, theme, asShown(theme, SAMPLES[0].verse), { scale: themeUi.get().fitScale })
   return c
 }
 

@@ -110,7 +110,8 @@ export function startStudio(mode: ThemeMode): () => void {
     if (mode === "song" && s.monitor?.size !== prev.monitor?.size) rebuildHymn()
   })
   const unLarge = useSettingsStore.subscribe((s, prev) => {
-    if (mode === "song" && s.keepWordsLarge !== prev.keepWordsLarge) rebuildHymn()
+    const same = s.keepWordsLarge === prev.keepWordsLarge && s.fillScreen === prev.fillScreen
+    if (mode === "song" && !same) rebuildHymn()
   })
   return () => {
     live = false

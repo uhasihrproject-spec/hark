@@ -2,7 +2,14 @@
 import { SermonButton, SummaryChip } from "../island-sermon"
 import { useTranscriptStore } from "@/stores/transcript-store"
 import { useIsland, island } from "@/engine/island"
-import { AlertCircleIcon, MicOffIcon, MicIcon, Undo2Icon, ChevronDownIcon } from "lucide-react"
+import {
+  AlertCircleIcon,
+  MicOffIcon,
+  MicIcon,
+  TimerIcon,
+  Undo2Icon,
+  ChevronDownIcon,
+} from "lucide-react"
 import { LevelMeter } from "@/components/ui/level-meter"
 import { transcription } from "@/engine/transcription"
 import { cn } from "@/lib/utils"
@@ -10,6 +17,8 @@ import { RemoveAlert } from "@/components/broadcast/remove-alert"
 import { Button } from "@/components/ui/button"
 import { useDesks, activeDesk, desks } from "@/desks/store"
 import { clockText } from "@/lib/clock-text"
+import { showTimeLeft } from "@/lib/countdown"
+import { useBroadcastStore } from "@/stores/broadcast-store"
 import { AirOrLost } from "./air"
 import { ARIA_OFF } from "./press"
 
@@ -37,6 +46,7 @@ export function StatusRow() {
       </span>
       <span className="flex shrink-0 items-center gap-3 group-data-[snug]/row:gap-2 empty:hidden">
         <RemoveAlert brief />
+        <CountdownBack />
         <UndoEdit />
         <ServiceClock />
         <ProblemToggle />
@@ -59,11 +69,11 @@ const LADDER = [
 
 /**
  * Narrow rooms give way in a fixed order: the Listening word, the chip's long
- * label, the Bible version, the longer wording, some of the spacing with
- * Sermon's icon and the dot, the end of a long name with Undo's word,
- * Listen's mic with "is held", the Service clock, then Listen (its mic comes
- * back) and as much of the name as it takes. Sermon and its timer never
- * shrink. The row sets one flag at a time until it fits, and starts over
+ * label, the Bible version, the longer wording with Show countdown's words,
+ * some of the spacing with Sermon's icon and the dot, the end of a long name
+ * with Undo's word, Listen's mic with "is held", the Service clock, then Listen
+ * (its mic comes back) and as much of the name as it takes. Sermon and its timer
+ * never shrink. The row sets one flag at a time until it fits, and starts over
  * whenever its slot or its contents change. Ticking text counts only when it
  * changes the width, as 9:59 turning 10:00 does.
  */
@@ -231,6 +241,30 @@ function Editing() {
     >
       Editing<span className="group-data-[brief]/row:hidden"> {name}</span>
     </span>
+  )
+}
+
+/** A countdown running out of sight: how long it has left, and the way back to the room. */
+function CountdownBack() {
+  const endsAt = useBroadcastStore((s) => s.waitingCountdown?.endsAtEpochMs)
+  if (endsAt === undefined) return null
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      data-slot="countdown-back"
+      title="Show the countdown on screen again"
+      onClick={() => useBroadcastStore.getState().resumeCountdown()}
+    >
+      <TimerIcon />
+      <span className="group-data-[brief]/row:sr-only">Show countdown</span>
+      <span
+        key={endsAt}
+        ref={(el) => (el ? showTimeLeft(el, endsAt) : undefined)}
+        data-tick=""
+        className="tabular-nums"
+      />
+    </Button>
   )
 }
 

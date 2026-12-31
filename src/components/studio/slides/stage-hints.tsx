@@ -31,6 +31,7 @@ const PANEL_HINTS: Partial<Record<SidePanel, Hint[]>> = {
 function useHints(): Hint[] {
   const crop = useStudioUi((s) => !!s.crop)
   const preview = useStudioUi((s) => !!s.templatePreview)
+  const painting = useStudioUi((s) => s.painting)
   const editing = useStudioUi((s) => !!s.editingTextId)
   const menuOpen = useStudioUi((s) => s.menuOpen)
   const panel = useStudioUi((s) => s.panel)
@@ -51,6 +52,11 @@ function useHints(): Hint[] {
       ["Click", `Use on slide ${slideNo}`],
       ["Shift-click", "Add as new slide"],
       ["Esc", "Go back"],
+    ]
+  if (painting)
+    return [
+      ["Click", "Use the style"],
+      ["Esc", "Stop"],
     ]
   if (editing)
     return [

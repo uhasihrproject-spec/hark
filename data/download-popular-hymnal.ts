@@ -26,6 +26,9 @@
  *   The psc-hymnal README says: "All hymns shipped are public domain in the
  *   United States."
  *
+ * A well-known hymn that neither source has is typed in by hand in
+ * TYPED_HYMNS, with where its words come from and why they are public domain.
+ *
  * For each allow-list hymn we take the first of these that works:
  *   • a clean Gutenberg row that passes the gate,
  *   • the Open Hymnal ABC reconstruction,
@@ -54,7 +57,8 @@
  * [{ number, title, sections: [{ label, kind, lines }] }]. "kind" is
  * "verse" | "refrain" | "chorus" | "bridge" | "other", and each entry in
  * "lines" is one poetic line. Hymns are numbered 1..N in allow-list order,
- * stable across runs.
+ * then the typed ones, stable across runs. Add new hymns at the end, so the
+ * numbers churches already know stay the same.
  *
  * If the output JSON already exists, the script exits right away.
  *
@@ -307,6 +311,68 @@ const QUALITY_DROP_IDS = new Set<string>([
   // No Gutenberg transcription available.  Drop rather than ship mangled text.
   "lift-high-the-cross",
 ])
+
+// Hymns neither source has. Every one was published before 1929.
+const TYPED_HYMNS: Omit<OutputHymn, "number">[] = [
+  {
+    // Words by Johnson Oatman Jr. (1856-1922), in "Songs for Young People"
+    // (Chicago, 1897), no. 34. Public domain. Checked against
+    // hymnary.org/text/when_upon_lifes_billows_you_are_tempest
+    title: "Count Your Blessings",
+    sections: [
+      {
+        label: "Verse 1",
+        kind: "verse",
+        lines: [
+          "When upon life's billows you are tempest tossed,",
+          "When you are discouraged, thinking all is lost,",
+          "Count your many blessings, name them one by one,",
+          "And it will surprise you what the Lord hath done.",
+        ],
+      },
+      {
+        label: "Chorus",
+        kind: "chorus",
+        lines: [
+          "Count your blessings, name them one by one;",
+          "Count your blessings, see what God hath done;",
+          "Count your blessings, name them one by one;",
+          "Count your many blessings, see what God hath done.",
+        ],
+      },
+      {
+        label: "Verse 2",
+        kind: "verse",
+        lines: [
+          "Are you ever burdened with a load of care?",
+          "Does the cross seem heavy you are called to bear?",
+          "Count your many blessings, every doubt will fly,",
+          "And you will be singing as the days go by.",
+        ],
+      },
+      {
+        label: "Verse 3",
+        kind: "verse",
+        lines: [
+          "When you look at others with their lands and gold,",
+          "Think that Christ has promised you His wealth untold;",
+          "Count your many blessings, money cannot buy",
+          "Your reward in heaven, nor your home on high.",
+        ],
+      },
+      {
+        label: "Verse 4",
+        kind: "verse",
+        lines: [
+          "So, amid the conflict, whether great or small,",
+          "Do not be discouraged, God is over all;",
+          "Count your many blessings, angels will attend,",
+          "Help and comfort give you to your journey's end.",
+        ],
+      },
+    ],
+  },
+]
 
 function slugify(s: string): string {
   return s
@@ -1053,6 +1119,8 @@ async function main() {
     dropped.push(id)
   }
 
+  for (const hymn of TYPED_HYMNS) output.push({ number: number++, ...hymn })
+
   if (output.length < 50) {
     throw new Error(`Only ${output.length} hymns curated (floor is 50). Sources may have changed.`)
   }
@@ -1066,7 +1134,7 @@ async function main() {
   const sectionTotal = output.reduce((n, h) => n + h.sections.length, 0)
   console.log(`\n  ✓ Curated ${output.length} hymns, ${sectionTotal} sections → ${OUTPUT_JSON}`)
   console.log(
-    `     routes: Gutenberg=${routeCount.gutenberg}, Open Hymnal ABC=${routeCount.abc}, Open Hymnal (salvaged)=${routeCount.pscFallback}`,
+    `     routes: Gutenberg=${routeCount.gutenberg}, Open Hymnal ABC=${routeCount.abc}, Open Hymnal (salvaged)=${routeCount.pscFallback}, typed in=${TYPED_HYMNS.length}`,
   )
   if (dropped.length)
     console.log(`     dropped (no clean source): ${dropped.length}: ${dropped.join(", ")}`)

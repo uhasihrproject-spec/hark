@@ -19,6 +19,7 @@ pub mod quote;
 pub mod early;
 pub mod sentence_buffer;
 pub mod reading_mode;
+pub mod wording;
 pub mod songs;
 pub mod hymnal_names;
 

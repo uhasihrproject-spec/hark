@@ -329,7 +329,8 @@ async fn collect(
         if untold && ready.load(Ordering::Acquire) {
             untold = events.try_send(TranscriptEvent::SpeechStarted).is_err();
         }
-        let decoded = chunks.cut(end, |samples, ms| queue.push(samples, ms, end));
+        let early = !end && chunks.paused(shared.spare());
+        let decoded = chunks.cut(end || early, |samples, ms| queue.push(samples, ms, end));
         if end && !decoded {
             // The last cut was only silence, so no final chunk will close the utterance.
             queue.push_end();
@@ -380,7 +381,8 @@ impl<'a> Decoder<'a> {
         params.set_no_timestamps(true);
         // No initial prompt: a book list plus the last words cost 300 to 450 ms per chunk on
         // tiny.en, did not change the JFK words, and the tail alone made it mishear.
-        // 512 encoder steps give a 5.2 s chunk over 5 s of headroom without encoding a 30 s window.
+        // 512 encoder steps are 10.2 s: a 5.2 s chunk with room to spare, or the 10 s of waiting
+        // speech `WorkQueue::next` joins, without encoding a 30 s window.
         // On turbo q8 it read the same words as full context and ran about 3.5x faster.
         params.set_audio_ctx(context.n_audio_ctx().min(512));
         Self {
@@ -427,7 +429,9 @@ impl<'a> Decoder<'a> {
         #[expect(clippy::cast_precision_loss, reason = "sample count fits in f64")]
         let seconds = samples.len() as f64 / 16_000.0;
         let words = spread_words(&text, start_ms, seconds, confidence);
-        log::info!("[Whisper] Transcribed {seconds:.1}s audio in {:.1?}", start.elapsed());
+        let took = start.elapsed();
+        self.queued.took_ms.store(took.as_millis().try_into().unwrap_or(u64::MAX), Ordering::Release);
+        log::info!("[Whisper] Transcribed {seconds:.1}s audio in {took:.1?}");
         log::debug!("[Whisper] Heard {text:?}");
         deliver(Some((text, words, confidence)), speech_final, self.events);
     }

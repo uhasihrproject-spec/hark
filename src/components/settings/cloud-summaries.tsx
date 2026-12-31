@@ -97,7 +97,7 @@ export function SummarySwitches({ signedOut }: { signedOut: boolean }) {
           <span>
             While summaries are on, the sermon&apos;s words go through Hark Cloud to an AI service
             run by another company, which writes the summary. Hark Cloud keeps only how much each
-            sermon used, never the words or the summary.
+            sermon used, never the words or the summary, unless you share notes from it.
           </span>
         </p>
       </Card>

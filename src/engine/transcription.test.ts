@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { PHONE_MIC } from "@/lib/phone-mic"
 
 const mockInvoke = vi.fn()
 const mockError = vi.fn()
@@ -655,6 +656,23 @@ describe("transcription.ready", () => {
     expect(await settled(transcription.ready())).toBeNull()
     emit("audio_source_lost", null)
     expect(island.get().problem?.title).toBe("Hark can't hear the sermon")
+  })
+
+  it("says a lost phone is a phone, and one press goes back to the computer's mic", async () => {
+    const { transcription, settings, island } = await listening()
+    settings.setState({ audioDeviceId: "usb-mic" })
+    settings.getState().setAudioDeviceId(PHONE_MIC)
+    emit("stt_connected", null)
+    emit("audio_level", loud)
+    expect(await settled(transcription.ready())).toBeNull()
+
+    emit("audio_source_lost", null)
+    const problem = island.get().problem
+    expect(problem?.title).toBe("Hark can't hear the preacher's phone")
+    expect(problem?.detail).toContain("Open the Hark page on the phone again")
+    expect(problem?.action?.label).toBe("Use computer's mic")
+    problem?.action?.run()
+    expect(settings.getState().audioDeviceId).toBe("usb-mic")
   })
 
   it("drops a saved early speech error once the provider connects or falls back to late words", async () => {
@@ -1353,6 +1371,20 @@ describe("backend events", () => {
     useBibleStore.getState().followTranslation({ translation_id: 5, revision: 5 })
     emit("translation_command", { ...niv, revision: 4 })
     expect(mockInfo).toHaveBeenCalledTimes(1)
+  })
+
+  it("says why when Hark changes to the Bible it hears being read", async () => {
+    const { startEvents } = await load()
+    const { useBibleStore } = await import("@/stores/bible-store")
+    useBibleStore.getState().followTranslation({ translation_id: 1, revision: 1 })
+    startEvents()
+
+    emit("translation_command", { abbreviation: "WEB", translation_id: 2, revision: 2, read: true })
+    expect(useBibleStore.getState().activeTranslationId).toBe(2)
+    expect(mockInfo).toHaveBeenCalledExactlyOnceWith("The reading is from the WEB", {
+      id: "voice-bible",
+      detail: "Hark changed the Bible to match. Settings > Verse detection can turn this off.",
+    })
   })
 
   it("says when a Bible asked for by voice isn't on this computer, but never in a test or practice", async () => {

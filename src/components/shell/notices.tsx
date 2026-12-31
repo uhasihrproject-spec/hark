@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Loader } from "@/components/ui/loader"
 import { focusHoldsKeys, keepFocus } from "@/engine/key-focus"
 import { island, useIsland, type Notice } from "@/engine/island"
+import { topDialog } from "@/lib/top-dialog"
 import { cn } from "@/lib/utils"
 
 const NOTICE_ICON = {
@@ -80,9 +81,6 @@ export function DialogNotices({ className }: { className?: string }) {
   )
 }
 
-/** Open dialogs, in the order they sit on the body. The last one is on top. */
-const OPEN_DIALOGS = 'body > [role$="dialog"][data-state="open"]'
-
 /**
  * Hide the slot while another dialog is open over this one. It writes the
  * `hidden` attribute itself, so a dialog opening or closing doesn't render.
@@ -91,7 +89,7 @@ function onlyOnTop(el: HTMLElement | null) {
   if (!el) return
   const check = () => {
     const mine = el.closest('[role$="dialog"]')
-    el.hidden = [...document.querySelectorAll(OPEN_DIALOGS)].at(-1) !== mine
+    el.hidden = topDialog() !== mine
   }
   check()
   const watch = new MutationObserver(check)

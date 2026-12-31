@@ -1,5 +1,6 @@
 /** Setup: say a verse and see Hark find it. */
 import { useSettingsStore } from "@/stores/settings-store"
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { useMicChoices } from "@/lib/mic-choices"
 import { useSetup, setup } from "@/engine/first-launch"
 import { useTranscriptStore } from "@/stores/transcript-store"
@@ -20,6 +21,7 @@ function useMicName(): string {
   const id = useSettingsStore((s) => s.audioDeviceId)
   const { devices } = useMicChoices()
   if (id === null) return "System default"
+  if (id === PHONE_MIC) return "Preacher's phone"
   return devices.find((d) => d.id === id)?.name ?? id
 }
 

@@ -1819,3 +1819,383 @@ describe("phone page: Sermon", () => {
     expect(root().querySelector(".dock")!.querySelector('[data-a="show"]')).not.toBeNull()
   })
 })
+
+describe("phone page: this phone as the microphone", () => {
+  type Post = { packet: ArrayBuffer; peak: number }
+  let track: { muted: boolean; readyState: string; stop: ReturnType<typeof vi.fn> }
+  let sockets: Socket[]
+  let ports: { onmessage: ((e: { data: Post }) => void) | null; postMessage: () => void }[]
+  let modules: string[]
+  let ask: ReturnType<typeof vi.fn>
+  let resumed: ReturnType<typeof vi.fn>
+  let closed: ReturnType<typeof vi.fn>
+
+  /** The relay's end of the line, as the page sees it. */
+  class Socket {
+    sent: (string | ArrayBuffer)[] = []
+    bufferedAmount = 0
+    shut = false
+    onopen: (() => void) | null = null
+    onmessage: ((e: { data: string }) => void) | null = null
+    onclose: ((e: { code: number }) => void) | null = null
+    url: string
+    constructor(url: string) {
+      this.url = url
+      sockets.push(this)
+    }
+    send(data: string | ArrayBuffer) {
+      this.sent.push(data)
+    }
+    close() {
+      this.shut = true
+    }
+    says(on: boolean) {
+      this.onmessage!({ data: JSON.stringify({ type: "mic", on }) })
+    }
+    packets() {
+      return this.sent.filter((s) => typeof s !== "string") as ArrayBuffer[]
+    }
+  }
+
+  beforeEach(() => {
+    track = { muted: false, readyState: "live", stop: vi.fn() }
+    sockets = []
+    ports = []
+    modules = []
+    ask = vi.fn(() => Promise.resolve({ getTracks: () => [track], getAudioTracks: () => [track] }))
+    resumed = vi.fn(() => Promise.resolve())
+    closed = vi.fn(() => Promise.resolve())
+    vi.stubGlobal("WebSocket", Socket)
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        destination = {}
+        audioWorklet = { addModule: () => Promise.resolve() }
+        resume = resumed
+        close = closed
+        createMediaStreamSource = () => ({ connect: () => {} })
+      },
+    )
+    vi.stubGlobal(
+      "AudioWorkletNode",
+      class {
+        port: (typeof ports)[number] = { onmessage: null, postMessage: () => {} }
+        constructor() {
+          ports.push(this.port)
+        }
+        connect() {}
+        disconnect() {}
+      },
+    )
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: ask } })
+    vi.stubGlobal(
+      "Blob",
+      class {
+        constructor(parts: string[]) {
+          modules.push(parts.join(""))
+        }
+      },
+    )
+    URL.createObjectURL = () => "blob:sound"
+    URL.revokeObjectURL = () => {}
+  })
+
+  const strip = () => root().querySelector(".ms")?.textContent ?? null
+  const offer = () => root().querySelector('[data-a="mic"]')
+  /** A tenth of a second of sound from the phone's microphone. */
+  const sound = () =>
+    ports.at(-1)!.onmessage!({ data: { packet: new ArrayBuffer(808), peak: 0.2 } })
+  const numbers = (s: Socket) => s.packets().map((p) => new DataView(p).getUint32(4))
+
+  /** The preacher's page, joined through the relay unless `host` is null. */
+  async function paired(snap: object = { mic: "other" }, host: string | null = "h0st") {
+    localStorage.setItem("hark-remote", JSON.stringify({ key: "k3y", host, role: "preacher" }))
+    await open("/")
+    streams[0].write(status({ ...SNAP, ...snap }))
+    await flush()
+  }
+  /** Pressed, allowed, and the relay has answered. */
+  async function joined(on = false) {
+    await paired()
+    click('[data-a="mic"]')
+    await flush()
+    sockets[0].onopen!()
+    sockets[0].says(on)
+  }
+
+  const hello = (n: number) => JSON.parse(sockets[n].sent[0] as string)
+
+  it("offers it to the preacher only, and not from a Hark that has no such mic", async () => {
+    await paired()
+    expect(offer()!.textContent).toBe("Use this phone as the microphone")
+    expect(text()).toContain("Your voice goes to Hark over the internet. It isn't kept.")
+
+    streams[0].write(status(SNAP))
+    await flush()
+    expect(offer()).toBeNull()
+
+    streams[0].write(status({ ...SNAP, mic: "other", role: "operator" }))
+    await flush()
+    expect(offer()).toBeNull()
+  })
+
+  it("says the relay switch is needed on the church Wi-Fi, and never asks for the microphone", async () => {
+    await paired({ mic: "other" }, null)
+    click('[data-a="mic"]')
+    await flush()
+    expect(text()).toContain("The booth has to turn on “Work on mobile data & guest Wi-Fi”")
+    expect(ask).not.toHaveBeenCalled()
+    expect(sockets).toHaveLength(0)
+  })
+
+  it("signs in with the phone's key, out of the address, and says when it is ready", async () => {
+    await joined()
+    expect(sockets[0].url).toMatch(/^ws:\/\/[^/]+\/api\/v1\/mic\?host=h0st$/)
+    expect(sockets[0].sent).toHaveLength(1)
+    expect(hello(0)).toEqual({ type: "hello", key: "k3y", id: expect.any(String), again: false })
+    expect(strip()).toContain("Ask the booth to pick “Preacher's phone” as Hark's microphone.")
+    expect(offer()).toBeNull()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(announced()).toBe("Microphone ready")
+
+    streams[0].write(status({ ...SNAP, mic: "chosen" }))
+    await flush()
+    expect(strip()).toContain("Nothing is sent until Hark starts listening.")
+  })
+
+  it("sends no sound until Hark listens, numbers what it sends, and stops when Hark does", async () => {
+    await joined()
+    sound()
+    expect(sockets[0].packets()).toHaveLength(0)
+
+    sockets[0].says(true)
+    expect(strip()).toContain("Hark is listening to this phone")
+    sound()
+    sound()
+    expect(numbers(sockets[0])).toEqual([1, 2])
+
+    sockets[0].says(false)
+    sound()
+    expect(sockets[0].packets()).toHaveLength(2)
+    expect(strip()).toContain("Microphone ready")
+  })
+
+  it("leaves sound out on a slow connection, and counts it so Hark keeps its times right", async () => {
+    await joined(true)
+    sound()
+    sockets[0].bufferedAmount = 40_000
+    sound()
+    sound()
+    sockets[0].bufferedAmount = 0
+    sound()
+    expect(numbers(sockets[0])).toEqual([1, 4])
+  })
+
+  it("joins again by itself when the line drops, still counting", async () => {
+    await joined(true)
+    sound()
+    sockets[0].onclose!({ code: 1006 })
+    expect(strip()).toContain("Reconnecting the microphone…")
+    sound()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(sockets).toHaveLength(2)
+    sockets[1].onopen!()
+    sockets[1].says(true)
+    sound()
+    expect(numbers(sockets[1])).toEqual([3])
+    expect(track.stop).not.toHaveBeenCalled()
+  })
+
+  it("joins again when the relay has gone quiet without closing", async () => {
+    await joined(true)
+    for (let i = 0; i < 32; i++) {
+      sound()
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(sockets[0].sent).toContain('{"type":"ping"}')
+    expect(sockets[0].shut).toBe(true)
+    expect(sockets).toHaveLength(2)
+  })
+
+  it("says it only comes back when nobody pressed the button, so it can't take over from another phone", async () => {
+    await joined(true)
+    const { id } = hello(0)
+    sockets[0].onclose!({ code: 1006 })
+    await vi.advanceTimersByTimeAsync(5000)
+    sockets[1].onopen!()
+    expect(hello(1)).toMatchObject({ id, again: true })
+    sockets[1].says(true)
+
+    // A call ended the microphone, and the page opens it afresh when it is seen again.
+    await vi.advanceTimersByTimeAsync(4000)
+    track.readyState = "ended"
+    document.dispatchEvent(new Event("visibilitychange"))
+    await flush()
+    sockets[2].onopen!()
+    expect(hello(2)).toMatchObject({ id, again: true })
+
+    // Another phone was chosen meanwhile. This one is the mic again only when somebody says so.
+    sockets[2].onclose!({ code: 4004 })
+    await flush()
+    expect(strip()).toBeNull()
+    click('[data-a="mic"]')
+    await flush()
+    sockets[3].onopen!()
+    expect(hello(3)).toMatchObject({ id, again: false })
+  })
+
+  it.each([
+    [4001, "Hark didn't know this phone. Enter a new code from the booth."],
+    [4004, "Another phone took over as the microphone."],
+  ])("lets go of the microphone and says why on close code %i", async (code, words) => {
+    await joined(true)
+    sockets[0].onclose!({ code })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(text()).toContain(words)
+    expect(strip()).toBeNull()
+    expect(track.stop).toHaveBeenCalled()
+    expect(closed).toHaveBeenCalled()
+    expect(sockets).toHaveLength(1)
+  })
+
+  it("lets go of the microphone when Stop is pressed", async () => {
+    await joined(true)
+    click('[data-a="micx"]')
+    expect(track.stop).toHaveBeenCalled()
+    expect(sockets[0].shut).toBe(true)
+    expect(strip()).toBeNull()
+    expect(offer()).not.toBeNull()
+  })
+
+  it("lets go of the microphone when the phone's key is taken away", async () => {
+    await joined(true)
+    answers["/api/v1/events"] = () => new Response(null, { status: 401 })
+    streams[0].close()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(text()).toContain("Connect to Hark")
+    expect(track.stop).toHaveBeenCalled()
+    expect(sockets[0].shut).toBe(true)
+  })
+
+  it("says when the phone took its microphone back, and turns it on again", async () => {
+    await joined(true)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(strip()).toContain("This phone stopped its microphone")
+    resumed.mockClear()
+    click('[data-a="micr"]')
+    expect(resumed).toHaveBeenCalled()
+    sound()
+    expect(strip()).toContain("Hark is listening to this phone")
+
+    // A call can end the microphone for good, and then it has to be opened afresh.
+    await vi.advanceTimersByTimeAsync(4000)
+    track.readyState = "ended"
+    click('[data-a="micr"]')
+    await flush()
+    expect(ask).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ["NotAllowedError", "This phone didn't let the page use its microphone."],
+    ["NotReadableError", "Another app is using this phone's microphone."],
+    ["AbortError", "Couldn't start this phone's microphone. Try again."],
+  ])("says what to do on %s and offers it again", async (name, words) => {
+    ask.mockRejectedValue(Object.assign(new Error("no"), { name }))
+    await paired()
+    click('[data-a="mic"]')
+    await flush()
+    expect(text()).toContain(words)
+    expect(offer()).not.toBeNull()
+    expect(sockets).toHaveLength(0)
+  })
+
+  it("lets go of a microphone the phone allows after Stop was pressed", async () => {
+    let allow!: (s: unknown) => void
+    ask.mockReturnValue(new Promise((r) => (allow = r)))
+    await paired()
+    click('[data-a="mic"]')
+    expect(strip()).toContain("Allow it if this phone asks.")
+    click('[data-a="micx"]')
+    allow({ getTracks: () => [track], getAudioTracks: () => [track] })
+    await flush()
+    expect(track.stop).toHaveBeenCalled()
+    expect(sockets).toHaveLength(0)
+  })
+
+  /** The page's own sound code, run on a tone as a phone recording at `rate` would run it. */
+  async function packed(rate: number, hz: number, seconds: number) {
+    await joined()
+    const posts: Post[] = []
+    type Sound = { process: (inputs: Float32Array[][]) => boolean }
+    let Made!: new () => Sound
+    class Base {
+      port = { onmessage: null, postMessage: (p: Post) => void posts.push(p) }
+    }
+    new Function("AudioWorkletProcessor", "registerProcessor", "sampleRate", modules[0])(
+      Base,
+      (_: string, made: new () => Sound) => (Made = made),
+      rate,
+    )
+    const node = new Made()
+    for (let at = 0; at < rate * seconds; at += 128) {
+      const block = Float32Array.from(
+        { length: 128 },
+        (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * (at + i)) / rate),
+      )
+      node.process([[block]])
+    }
+    return posts
+  }
+
+  /** Reads packets back as phone.rs does: each starts from the state in its own head. */
+  function unpacked(posts: Post[]) {
+    const steps = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17]
+    while (steps.length < 89) {
+      // The standard table grows by a tenth each time, to within a unit or two.
+      steps.push(Math.min(32767, Math.round(7.25 * 1.1 ** steps.length)))
+    }
+    const moves = [-1, -1, -1, -1, 2, 4, 6, 8]
+    const out: number[] = []
+    for (const { packet } of posts) {
+      const head = new DataView(packet)
+      expect(head.getUint8(0)).toBe(1)
+      let index = head.getUint8(1)
+      let sample = head.getInt16(2)
+      for (let i = 8; i < 808; i++) {
+        for (const code of [head.getUint8(i) & 15, head.getUint8(i) >> 4]) {
+          const step = steps[index]
+          const move = ((2 * (code & 7) + 1) * step) / 8
+          sample = Math.max(-32768, Math.min(32767, sample + (code & 8 ? -move : move)))
+          index = Math.max(0, Math.min(88, index + moves[code & 7]))
+          out.push(sample / 32767)
+        }
+      }
+    }
+    return out
+  }
+  /** How loud `hz` is in 16 kHz sound, 0.5 for the tone above. */
+  function loud(samples: number[], hz: number) {
+    let a = 0
+    let b = 0
+    samples.forEach((s, i) => {
+      a += s * Math.sin((2 * Math.PI * hz * i) / 16_000)
+      b += s * Math.cos((2 * Math.PI * hz * i) / 16_000)
+    })
+    return (2 * Math.hypot(a, b)) / samples.length
+  }
+
+  it.each([48_000, 44_100])("brings a %i Hz phone's voice to 16 kHz unchanged", async (rate) => {
+    const posts = await packed(rate, 440, 1)
+    expect(posts).toHaveLength(10)
+    expect(posts[3].packet.byteLength).toBe(808)
+    expect(posts[3].peak).toBeCloseTo(0.5, 2)
+    expect(loud(unpacked(posts).slice(1600), 440)).toBeGreaterThan(0.48)
+    expect(loud(unpacked(posts).slice(1600), 440)).toBeLessThan(0.52)
+  })
+
+  it("keeps sound too high for 16 kHz from folding back into the voice", async () => {
+    // 12 kHz would come back as a 4 kHz whistle.
+    const posts = await packed(48_000, 12_000, 1)
+    expect(Math.max(...posts.slice(1).map((p) => p.peak))).toBeLessThan(0.01)
+  })
+})

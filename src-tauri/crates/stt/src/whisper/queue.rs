@@ -1,7 +1,7 @@
 //! The speech that waits for the Whisper worker, and what goes when it waits too long.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -9,14 +9,19 @@ use tokio::sync::mpsc;
 
 use crate::types::TranscriptEvent;
 
-/// Chunks that may wait for the worker. A longer line only adds delay.
-pub(super) const QUEUED_CHUNKS: usize = 2;
+/// Speech that may wait for the worker, in samples: 15 s at 16 kHz. It holds what is said
+/// while a slow computer reads one window, and a longer line only adds delay.
+pub(super) const WAITING_SAMPLES: usize = 15 * 16_000;
+
+/// The most speech read in one go, in samples: 10 s, what fits the window set in
+/// `Decoder::new`. A window takes as long to read with 2 s of speech in it as with 10 s.
+const WINDOW_SAMPLES: usize = 10 * 16_000;
 
 /// Speech kept while the model loads, in samples: 20 s at 16 kHz, 1.3 MB. Chunks end at
 /// a pause and run 1 to 5 s, so the bound counts audio, not chunks. A mic change
 /// mid-service loads the model again, so the speech said meanwhile waits and is decoded
 /// once the model is up, late rather than lost. Past it the oldest goes. Those chunks are
-/// then exempt from the two-chunk limit, which would drop them the moment the model is up.
+/// then exempt from the limit above, which would drop them the moment the model is up.
 const LOADING_SAMPLES: usize = 20 * 16_000;
 
 /// The fell-behind notice stays quiet this long after it was shown, so a slow
@@ -53,9 +58,23 @@ pub(super) struct WorkQueue {
     /// when it ends or the audio has a gap, so the worker can tell a final chunk that closes
     /// the last utterance from one decoded while the next is already being said.
     pub(super) in_speech: AtomicBool,
+    /// How long the last chunk took to decode, in ms. 0 until one has been.
+    pub(super) took_ms: AtomicU64,
 }
 
 impl WorkQueue {
+    /// How much speech must be gathered before an early chunk is worth it: twice what the last
+    /// decode took, so early chunks use at most half of the worker's time and a slow computer
+    /// never cuts early. None while the worker has something to do, or nothing to judge by.
+    pub(super) fn spare(&self) -> Option<Duration> {
+        let took = self.took_ms.load(Ordering::Acquire);
+        let free = {
+            let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.waiting && state.chunks.is_empty()
+        };
+        (free && took > 0).then(|| Duration::from_millis(took.saturating_mul(2)))
+    }
+
     /// Closes the room's utterance after a decoded chunk, unless the VAD is already in the next
     /// one: that one's own final chunk closes it, so a timed release cannot fire mid-speech.
     pub(super) fn end_utterance(&self, events: &mpsc::Sender<TranscriptEvent>, speech_final: bool) {
@@ -71,13 +90,47 @@ pub(super) struct QueueState {
     pub(super) closed: bool,
     /// How many of the oldest chunks were queued while the model loaded.
     pub(super) backlog: usize,
+    /// The worker is waiting for a chunk, so nothing is being decoded.
+    pub(super) waiting: bool,
+}
+
+impl QueueState {
+    fn pop(&mut self) -> Option<DecodeChunk> {
+        let chunk = self.chunks.pop_front()?;
+        self.backlog = self.backlog.saturating_sub(1);
+        Some(chunk)
+    }
+
+    /// Adds the speech waiting behind `chunk` to it, with the quiet between, while it fits one
+    /// window. Reading short chunks one by one is how a slow computer falls behind.
+    fn join(&mut self, chunk: &mut DecodeChunk) {
+        if chunk.samples.is_empty() {
+            return;
+        }
+        while let Some(next) = self.chunks.front() {
+            if !next.samples.is_empty() {
+                let end_ms = chunk.start_ms + chunk.samples.len() as u64 * 1_000 / 16_000;
+                let quiet = next.start_ms.checked_sub(end_ms).and_then(|ms| usize::try_from(ms).ok());
+                // Its time is before the end of this chunk, so it isn't what was said next.
+                let Some(quiet) = quiet else { return };
+                let from = chunk.samples.len().saturating_add(quiet.saturating_mul(16));
+                if from.saturating_add(next.samples.len()) > WINDOW_SAMPLES {
+                    return;
+                }
+                chunk.samples.resize(from, 0.0);
+            }
+            let Some(next) = self.pop() else { return };
+            chunk.samples.extend(next.samples);
+            chunk.speech_final = next.speech_final;
+        }
+    }
 }
 
 /// How much a queue holds before the oldest chunk goes.
 #[derive(Clone, Copy)]
 pub(super) enum Limit {
-    /// This many chunks of speech, not counting the loading backlog.
-    Chunks(usize),
+    /// This many samples of speech, not counting the loading backlog.
+    Waiting(usize),
     /// This many samples in all, but never the newest chunk.
     Samples(usize),
 }
@@ -90,14 +143,19 @@ impl WorkQueue {
         let backlog = state.backlog;
         let mut dropped = false;
         match limit {
-            Limit::Chunks(most) => {
-                // The empty chunk that closes an utterance takes no time to decode, so it
-                // doesn't count, and it stays.
-                let is_speech = |chunk: &DecodeChunk| !chunk.samples.is_empty();
-                dropped = state.chunks.iter().skip(backlog).filter(|chunk| is_speech(chunk)).count() >= most;
-                if dropped {
-                    let oldest = state.chunks.iter().skip(backlog).position(is_speech);
-                    state.chunks.remove(backlog + oldest.unwrap_or(0));
+            Limit::Waiting(most) => {
+                let new = chunk.samples.len();
+                let waiting = |state: &QueueState| {
+                    state.chunks.iter().skip(backlog).map(|chunk| chunk.samples.len()).sum::<usize>()
+                };
+                while waiting(&state).saturating_add(new) > most {
+                    // The empty chunk that closes an utterance takes no time to decode, so it stays.
+                    let is_speech = |chunk: &DecodeChunk| !chunk.samples.is_empty();
+                    let Some(oldest) = state.chunks.iter().skip(backlog).position(is_speech) else {
+                        break;
+                    };
+                    state.chunks.remove(backlog + oldest);
+                    dropped = true;
                 }
                 state.chunks.push_back(chunk);
             }
@@ -136,17 +194,20 @@ impl WorkQueue {
         self.wake.notify_one();
     }
 
-    /// Waits for a chunk. None once the queue is closed and empty.
+    /// Waits for a chunk, and takes what else waits along with it. None once the queue is
+    /// closed and empty.
     pub(super) fn next(&self) -> Option<DecodeChunk> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
-            if let Some(chunk) = state.chunks.pop_front() {
-                state.backlog = state.backlog.saturating_sub(1);
+            if let Some(mut chunk) = state.pop() {
+                state.join(&mut chunk);
+                state.waiting = false;
                 return Some(chunk);
             }
             if state.closed {
                 return None;
             }
+            state.waiting = true;
             state = self.wake.wait(state).unwrap_or_else(PoisonError::into_inner);
         }
     }
@@ -200,7 +261,7 @@ impl DecodeQueue<'_> {
             self.work.keep_backlog();
         }
         let limit =
-            if ready { Limit::Chunks(QUEUED_CHUNKS) } else { Limit::Samples(LOADING_SAMPLES) };
+            if ready { Limit::Waiting(WAITING_SAMPLES) } else { Limit::Samples(LOADING_SAMPLES) };
         if !self.work.push(chunk, limit) {
             return;
         }
@@ -226,7 +287,7 @@ impl DecodeQueue<'_> {
     pub(super) fn push_end(&mut self) {
         if self.ready.load(Ordering::Acquire) {
             let end = DecodeChunk { samples: Vec::new(), start_ms: 0, speech_final: true };
-            self.work.push(end, Limit::Chunks(usize::MAX));
+            self.work.push(end, Limit::Waiting(usize::MAX));
         }
     }
 
@@ -236,7 +297,7 @@ impl DecodeQueue<'_> {
         self.report_loading_gap();
         self.work.push(
             DecodeChunk { samples, start_ms, speech_final: true },
-            Limit::Chunks(usize::MAX),
+            Limit::Waiting(usize::MAX),
         );
     }
 }

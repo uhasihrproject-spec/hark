@@ -1,5 +1,6 @@
 /** Setup: pick the microphone Hark listens to. */
 import type { DeviceInfo } from "@/types"
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { useMicChoices, DEFAULT } from "@/lib/mic-choices"
 import { useAudioStore } from "@/stores/audio-store"
 import { useMicCheck } from "@/engine/mic"
@@ -20,13 +21,22 @@ function kindOf(d: DeviceInfo): string {
 }
 
 export function MicStep() {
-  const { devices, fallback, missing, value, choose } = useMicChoices()
+  const { devices, fallback, missing, phoneReady, value, choose } = useMicChoices()
   const listed = useAudioStore((s) => s.listed)
   const checkFailed = useMicCheck((s) => s.failed)
   const failed = useSetup((s) => s.micListFailed)
   const cards = [
     { id: DEFAULT, name: "System default", kind: fallback ?? "This computer's default mic" },
     ...devices.map((d) => ({ id: d.id, name: d.name, kind: kindOf(d) })),
+    ...(phoneReady || value === PHONE_MIC
+      ? [
+          {
+            id: PHONE_MIC,
+            name: "Preacher's phone",
+            kind: phoneReady ? "Over the internet" : "Not connected",
+          },
+        ]
+      : []),
   ]
   const lost = missing !== null && value === missing
   const noMics = listed && devices.length === 0 && failed === null && value === DEFAULT

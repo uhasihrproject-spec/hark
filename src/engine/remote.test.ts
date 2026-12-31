@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { useSettingsDialogStore } from "@/lib/settings-dialog"
 import { useBibleStore } from "@/stores/bible-store"
 import { useBroadcastStore } from "@/stores/broadcast-store"
@@ -2526,3 +2527,77 @@ describe("remote v2", () => {
 function act_hear(item: Parameters<typeof island.hear>[0]) {
   island.hear(item)
 }
+
+describe("the preacher's phone as the mic", () => {
+  const READY = "A phone is ready to be the microphone"
+  const notice = () => island.get().notice
+  const chosen = () => useSettingsStore.getState().audioDeviceId
+  const ready = (on: boolean) => handlers.get("remote:mic")!({ payload: { ready: on } })
+
+  beforeEach(async () => {
+    island.reset()
+    useSettingsStore.setState({ audioDeviceId: "usb-mic", micBeforePhone: null })
+    useRemoteStore.setState({ servers: SERVERS_OFF, micReady: false })
+    onTestFinished(() => useSettingsStore.setState({ audioDeviceId: null, micBeforePhone: null }))
+    start()
+    await phonesOn()
+  })
+
+  it("only offers the phone, and listens to it once the operator says yes", () => {
+    ready(true)
+    expect(notice()).toMatchObject({ title: READY })
+    expect(chosen()).toBe("usb-mic")
+    expect(snapshot().mic).toBe("other")
+
+    notice()!.action!.run()
+    expect(chosen()).toBe(PHONE_MIC)
+    expect(snapshot().mic).toBe("chosen")
+    expect(notice()).toBeNull()
+  })
+
+  it("takes the offer down when the phone goes, and makes it again when it is back", () => {
+    ready(true)
+    ready(false)
+    expect(notice()).toBeNull()
+    ready(true)
+    expect(notice()?.title).toBe(READY)
+  })
+
+  it("doesn't ask again after a no while the same phones are on", async () => {
+    ready(true)
+    notice()!.onDismiss!()
+    island.clearNotice("phone-mic")
+    ready(false)
+    ready(true)
+    expect(notice()).toBeNull()
+
+    useSettingsStore.setState({ remoteControl: false })
+    await flush()
+    expect(useRemoteStore.getState().micReady).toBe(false)
+    await phonesOn()
+    ready(true)
+    expect(notice()?.title).toBe(READY)
+  })
+
+  it("says nothing when the phone already is the mic", () => {
+    useSettingsStore.getState().setAudioDeviceId(PHONE_MIC)
+    ready(true)
+    expect(notice()).toBeNull()
+  })
+
+  it("waits behind an Undo, and is gone if the phone left meanwhile", () => {
+    const undo = { tone: "info" as const, title: "Removed", action: { label: "Undo", run() {} } }
+    const first = island.notify(undo)
+    ready(true)
+    expect(notice()?.title).toBe("Removed")
+    island.clearNotice(first)
+    expect(notice()?.title).toBe(READY)
+    ready(false)
+
+    const second = island.notify(undo)
+    ready(true)
+    ready(false)
+    island.clearNotice(second)
+    expect(notice()).toBeNull()
+  })
+})

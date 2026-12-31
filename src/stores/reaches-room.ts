@@ -2,10 +2,23 @@ import { feedCarries, isCleared, useBroadcastStore } from "./broadcast-store"
 import { useNdiFeeds, useNdiStore } from "./ndi-store"
 import { useOutputStore } from "./output-store"
 
-/** Whether the NDI feed has anything of what is on screen. A see-through feed has no background to leave under Clear. */
+/** A see-through feed has no background to leave under Clear. */
+const seeThrough = (s: ReturnType<typeof useNdiStore.getState>) =>
+  s.audience.alphaMode !== "noneOpaque"
+
+/** Whether the NDI feed has anything of what is on screen. */
 export function useFeedCarries(): boolean {
-  const seeThrough = useNdiStore((s) => s.audience.alphaMode !== "noneOpaque")
-  return useBroadcastStore((s) => feedCarries(s) && !(isCleared(s) && seeThrough))
+  const clearsAll = useNdiStore(seeThrough)
+  return useBroadcastStore((s) => feedCarries(s) && !(isCleared(s) && clearsAll))
+}
+
+/** The same as `useReachesRoom`, read once. */
+export function reachesRoom(): boolean {
+  if (useOutputStore.getState().outputOpen) return true
+  const { audience } = useNdiFeeds.getState()
+  const s = useBroadcastStore.getState()
+  const carries = feedCarries(s) && !(isCleared(s) && seeThrough(useNdiStore.getState()))
+  return (audience.on || audience.unknown) && carries
 }
 
 /**

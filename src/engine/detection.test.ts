@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type {
+  CountdownState,
   DetectionResult,
   MediaItem,
   ReadingAdvance,
@@ -12,6 +13,7 @@ import type {
 import type { Slide } from "@/types/presentation"
 import { bibleActions } from "@/search/bible"
 import { useBibleStore } from "@/stores/bible-store"
+import { oneLineScriptureTheme } from "@/test/scripture-theme"
 import { isHeld, isOnAir, useBroadcastStore } from "@/stores/broadcast-store"
 import { useDetectionStore } from "@/stores/detection-store"
 import { programSourceKey, scheduleActions, useScheduleStore } from "@/stores/schedule-store"
@@ -27,6 +29,7 @@ import {
 import { forgetChapters } from "@/lib/chapters"
 import { startHeardShown } from "./heard-shown"
 import { showTopHeard } from "./heard-today"
+import { startInHand } from "./in-hand"
 import { island, SETTLE_MS } from "./island"
 import { startKeymap } from "./keymap"
 import { transcription } from "./transcription"
@@ -333,30 +336,12 @@ describe("handleDetections", () => {
     await done
     expect(island.get().heard).toEqual([])
 
-    // Blanked, it is no longer on air, so it is offered.
-    useBroadcastStore.setState({ program: null })
+    // Off the screen, it is offered.
+    useBroadcastStore.setState({ program: null, programSource: null })
     const again = handleDetections([detection(16)])
     pending.get(16)!(verse(16))
     await again
     expect(heardTitles()).toEqual(["John 3:16"])
-  })
-
-  it("offers the verse on air again in another translation, but not in the same one", async () => {
-    useBibleStore.setState({ activeTranslationId: 1 })
-    putOnAir({ ...BASE, id: "s1", kind: "scripture", reference: "John 3:16", verses: [verse(16)] })
-    // The operator picks NIV and the preacher repeats the reference.
-    useBibleStore.setState({ activeTranslationId: 3 })
-    const niv = handleDetections([{ ...detection(16), translation_id: 3 }])
-    pending.get(16)!({ ...verse(16), translation_id: 3, text: "NIV words" })
-    await niv
-    expect(island.get().heard.map((h) => h.text)).toEqual(["NIV words"])
-
-    island.reset()
-    useBibleStore.setState({ activeTranslationId: 1 })
-    const kjv = handleDetections([detection(16)])
-    pending.get(16)!(verse(16))
-    await kjv
-    expect(island.get().heard).toEqual([])
   })
 
   it("offers no words under a Bible they are not in when the lookup fails", async () => {
@@ -413,7 +398,7 @@ describe("handleDetections", () => {
     expect(useScheduleStore.getState().items).toEqual([])
   })
 
-  it("offers a verse from a later slide of the passage on air", async () => {
+  it("offers no verse from a later slide of the passage on air, which the operator can page to", async () => {
     const passage: ScheduleItem = {
       ...BASE,
       id: "s1",
@@ -431,7 +416,7 @@ describe("handleDetections", () => {
     const later = handleDetections([detection(18)])
     pending.get(18)!(verse(18))
     await later
-    expect(heardTitles()).toEqual(["John 3:18"])
+    expect(island.get().heard).toEqual([])
   })
 
   it("takes a confident hit live in hands-off mode without asking", async () => {
@@ -444,6 +429,23 @@ describe("handleDetections", () => {
     expect(take).toHaveBeenCalledTimes(1)
     expect(useBibleStore.getState().selectedVerse?.verse).toBe(16)
     expect(island.get().heard).toEqual([])
+  })
+
+  it("neither drops nor brings back a countdown out of sight in hands-off mode", async () => {
+    useSettingsStore.setState({ autoTake: true, confidenceThreshold: 0.9 })
+    const waitingCountdown: CountdownState = {
+      endsAtEpochMs: now + 60_000,
+      message: "New year",
+      onZero: "hold",
+    }
+    useBroadcastStore.setState({ waitingCountdown })
+    const done = handleDetections([detection(16)])
+    pending.get(16)!(verse(16))
+    await done
+
+    expect(useBroadcastStore.getState().program?.reference).toMatch(/^John 3:16/)
+    expect(useBroadcastStore.getState().programCountdown).toBeNull()
+    expect(useBroadcastStore.getState().waitingCountdown).toBe(waitingCountdown)
   })
 
   it("never takes live or opens a heard card during setup's Try it, even in hands-off mode", async () => {
@@ -1502,6 +1504,104 @@ describe("reading mode", () => {
     expect(useBibleStore.getState().selectedVerse?.verse).toBe(17)
     expect(island.get().heard).toEqual([])
   })
+
+  describe("a verse that comes again in the Bible it is read from", () => {
+    const again = (n: number) =>
+      handleReadingAdvance({
+        ...advance(n, 2),
+        reference: `John 3:${n}`,
+        confidence: 1,
+        reworded: true,
+      })
+    const first = (n: number) =>
+      handleReadingAdvance({ ...advance(n), reference: `John 3:${n}`, confidence: 1 })
+    const onScreen = () => useBroadcastStore.getState().program?.reference
+    beforeEach(() =>
+      useBibleStore.setState({
+        translations: ["KJV", "WEB"].map((abbreviation, i) => ({
+          id: i + 1,
+          abbreviation,
+          title: abbreviation,
+          language: "en",
+          is_copyrighted: false,
+          is_downloaded: true,
+          built_in: true,
+        })),
+      }),
+    )
+
+    it("takes the card's place, and Heard today's row", () => {
+      first(17)
+      again(17)
+      expect(island.get().heard.map((card) => [card.title, card.tag])).toEqual([
+        ["John 3:17", "WEB"],
+      ])
+      expect(listed()).toEqual(["John 3:17"])
+      expect(onScreen()).toBeUndefined()
+    })
+
+    it("goes on screen by itself in place of the same verse", () => {
+      useSettingsStore.setState({ autoTake: true })
+      first(17)
+      expect(onScreen()).toBe("John 3:17 (KJV)")
+      now += COOLDOWN_MS
+      again(17)
+      expect(onScreen()).toBe("John 3:17 (WEB)")
+    })
+
+    it("goes on screen when the verse was still waiting its turn", () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+      useSettingsStore.setState({ autoTake: true })
+      first(16)
+      first(17)
+      again(17)
+      expect(onScreen()).toBe("John 3:16 (KJV)")
+      now += COOLDOWN_MS
+      vi.advanceTimersByTime(COOLDOWN_MS)
+      expect(onScreen()).toBe("John 3:17 (WEB)")
+    })
+
+    it("is offered over the same verse the operator put up in another Bible", () => {
+      const stop = startInHand()
+      bibleActions.showVerse(verse(17))
+      again(17)
+      stop()
+      expect(onScreen()).toMatch(/^John 3:17\b/)
+      expect(island.get().heard.map((card) => [card.title, card.tag])).toEqual([
+        ["John 3:17", "WEB"],
+      ])
+      expect(listed()).toEqual([])
+    })
+
+    it("leaves a passage at the page the operator went on to", () => {
+      const theme = oneLineScriptureTheme("one-a-page", 24)
+      const { themes, scriptureThemeId } = useBroadcastStore.getState()
+      useBroadcastStore.setState({ themes: [theme], scriptureThemeId: theme.id })
+      const page = () => useScheduleStore.getState().liveSlideIndex
+      useSettingsStore.setState({ autoTake: true })
+      const long = (n: number) => ({ ...verse(n), text: `Verse ${n} of a passage.` })
+      scheduleActions.showPassage([long(16), long(17), long(18)], "John 3:16-18")
+      first(17)
+      expect(page()).toBe(1)
+      scheduleActions.liveAdvance(1)
+      expect(page()).toBe(2)
+      again(17)
+      expect(page()).toBe(2)
+      expect(heardTitles()).toEqual([])
+      useBroadcastStore.setState({ themes, scriptureThemeId })
+    })
+
+    it("only offers it once the operator has put something else up", () => {
+      useSettingsStore.setState({ autoTake: true })
+      first(17)
+      bibleActions.showVerse(verse(40))
+      now += COOLDOWN_MS
+      again(17)
+      expect(onScreen()).toMatch(/^John 3:40\b/)
+      expect(heardTitles()).toEqual(["John 3:17"])
+    })
+  })
+
   it("leaves the next verse to the operator during setup's Try it, even in hands-off mode", async () => {
     useSettingsStore.setState({ autoTake: true, setupDone: false })
     const take = spyShows()
@@ -1510,6 +1610,136 @@ describe("reading mode", () => {
     expect(take).not.toHaveBeenCalled()
     expect(island.get().heard).toEqual([])
     expect(listed()).toEqual([])
+  })
+})
+
+describe("a passage the operator already has", () => {
+  /** John 3 verses `from` to `to`, in the Bible with id 1. */
+  const verses = (from: number, to = from) =>
+    Array.from({ length: to - from + 1 }, (_, i) => verse(from + i))
+  const up = (from: number, to?: number) =>
+    scheduleActions.showPassage(verses(from, to), `John 3:${from}`)
+  const cue = (from: number, to?: number) =>
+    scheduleActions.cuePassage(verses(from, to), `John 3:${from}`)
+  const listed = () => useDetectionStore.getState().detections.map((d) => d.verse_ref)
+  const chapterOnly = () => ({ ...detection(1), verse_ref: "John 3", is_chapter_only: true })
+
+  let stop = () => {}
+  beforeEach(async () => {
+    chapters.set(
+      "43:3",
+      Array.from({ length: 36 }, (_, i) => verse(i + 1)),
+    )
+    stop = startDetectionEvents()
+    await transcription.start()
+  })
+  afterEach(() => stop())
+
+  /** Rust heard these. The words come back before this resolves. */
+  async function hear(...hits: DetectionResult[]) {
+    handlers.get("verse_detections")!({ payload: { session: transcription.session(), data: hits } })
+    for (const [n, answer] of pending) answer(verse(n))
+    await new Promise((done) => setTimeout(done))
+  }
+  function read(n: number) {
+    const data = {
+      translation_id: 1,
+      book_number: 43,
+      book_name: "John",
+      chapter: 3,
+      verse: n,
+      verse_text: `verse ${n}`,
+    }
+    handlers.get("reading_mode_verse")!({ payload: { session: transcription.session(), data } })
+  }
+
+  it.each([
+    ["on screen", () => up(16, 18)],
+    ["in Preview", () => cue(16, 18)],
+    ["held behind Blank", () => (up(16, 18), useBroadcastStore.getState().toggleBlack())],
+    ["just taken off the screen", () => (up(16, 18), up(30))],
+  ])("does not come back when it is %s, in any Bible", async (_where, have) => {
+    have()
+    useBibleStore.setState({ activeTranslationId: 3 })
+    await hear({ ...detection(16), translation_id: 3 })
+    await hear({ ...detection(16, "quote"), translation_id: 3 })
+    await hear({ ...detection(16), verse_end: 18 })
+    await hear(detection(18))
+    await hear(chapterOnly())
+    read(17)
+    expect(listed()).toEqual([])
+    expect(heardTitles()).toEqual([])
+  })
+
+  it("does not come back while one verse of it is up and read again", async () => {
+    up(16)
+    read(16)
+    expect(listed()).toEqual([])
+    expect(heardTitles()).toEqual([])
+  })
+
+  it("is heard again a minute after it left the screen", async () => {
+    up(16)
+    up(30)
+    now += 59_000
+    await hear(detection(16))
+    expect(listed()).toEqual([])
+    now += 2_000
+    await hear(detection(16))
+    expect(listed()).toEqual(["John 3:16"])
+    expect(heardTitles()).toEqual(["John 3:16"])
+  })
+
+  it("hears a reading that goes past its end, and a different one", async () => {
+    up(16, 17)
+    read(18)
+    expect(listed()).toEqual(["John 3:18"])
+    await hear({ ...detection(16), verse_ref: "John 3:16-19", verse_end: 19 })
+    expect(listed()).toEqual(["John 3:16-19", "John 3:18"])
+    await hear(detection(5))
+    expect(listed()).toEqual(["John 3:5", "John 3:16-19", "John 3:18"])
+    expect(heardTitles()).toHaveLength(3)
+  })
+
+  it("leaves a row it has already where it is", async () => {
+    await hear(detection(16))
+    await hear(detection(5))
+    const at = useDetectionStore.getState().heardAt["John 3:16"]
+    now += 30_000
+    up(16)
+    await hear(detection(16))
+    expect(listed()).toEqual(["John 3:5", "John 3:16"])
+    expect(useDetectionStore.getState().heardAt["John 3:16"]).toBe(at)
+  })
+
+  it("opens no card when the operator gets there before its words load", async () => {
+    const heard = handleDetections([detection(16)])
+    cue(16)
+    pending.get(16)!(verse(16))
+    await heard
+    expect(heardTitles()).toEqual([])
+  })
+
+  it("still goes up by itself from Preview in hands-off mode", async () => {
+    useSettingsStore.setState({ autoTake: true })
+    cue(16)
+    await hear(detection(16))
+    expect(useBroadcastStore.getState().program?.reference).toMatch(/^John 3:16\b/)
+  })
+
+  it("lists one that left the screen again in hands-off mode, which changes the screen by itself", async () => {
+    useSettingsStore.setState({ autoTake: true })
+    up(16)
+    up(30)
+    await hear(detection(16))
+    expect(listed()).toEqual(["John 3:16"])
+  })
+
+  it("is listed in setup's Try it, which only practises", async () => {
+    cue(16)
+    useSettingsStore.setState({ setupDone: false })
+    await hear(detection(16))
+    expect(listed()).toEqual(["John 3:16"])
   })
 })
 

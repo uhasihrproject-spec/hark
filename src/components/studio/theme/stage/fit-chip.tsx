@@ -4,8 +4,8 @@ import { fitChip } from "@/lib/song-style"
 
 /**
  * "Layout 40 pt · Fitted to 36 pt", above the slide's top-right corner and
- * level with the toolbar, when a hymn slide's words shrank to fit. Amber when
- * even 24 pt runs over.
+ * level with the toolbar, when a hymn slide's words shrank to fit or grew to
+ * fill the screen. Amber when even 24 pt runs over.
  */
 export function FitChip() {
   const fit = useThemeUi((s) => (s.mode === "song" ? s.fit : null))

@@ -34,7 +34,7 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
           i.verses[0]?.verse === first.verse &&
           i.verses[i.verses.length - 1]?.verse === last.verse,
       )
-      if (dup) return state
+      if (dup && !opts?.again) return state
       const item: ScheduleItem = {
         kind: "scripture",
         id: crypto.randomUUID(),

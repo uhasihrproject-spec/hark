@@ -103,7 +103,7 @@ export function VideoBar({ el }: { el: VideoElement }) {
       >
         Sound
       </ToolButton>
-      <Tail />
+      <Tail style={false} />
     </FloatingBar>
   )
 }

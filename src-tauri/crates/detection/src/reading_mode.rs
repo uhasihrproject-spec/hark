@@ -5,7 +5,7 @@ mod song_calls;
 mod stems;
 
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -14,6 +14,10 @@ use stems::{content_stems, same_words};
 /// Reading mode pauses after this many milliseconds without a verse match.
 /// The verses stay loaded so it can pick up again.
 const READING_MODE_TIMEOUT_MS: u128 = 180_000;
+
+/// How long after its last words a verse is still the one being read. Past that, a change of
+/// Bible waits for the next verse.
+const STILL_ON_VERSE: Duration = Duration::from_secs(15);
 
 /// How far ahead a reading can jump without a spoken command.
 const MAX_JUMP: usize = 5;
@@ -92,6 +96,8 @@ pub struct ReadingAdvance {
     pub verse_text: String,
     pub reference: String,
     pub confidence: f64,
+    /// The verse was already out, and this is the same one from the Bible now in use.
+    pub reworded: bool,
 }
 
 /// Asks the caller to switch chapters. The caller loads the new chapter from
@@ -320,6 +326,69 @@ impl ReadingMode {
     /// Whether what was last heard was the passage itself, and not preaching on it.
     fn reading_on(&self) -> bool {
         self.active && !self.preaching && self.stale < STALE_FRAGMENTS
+    }
+
+    /// The translation the loaded chapter is in.
+    pub fn translation_id(&self) -> i64 {
+        self.translation_id
+    }
+
+    /// Go on with the same reading in another Bible: the place, and what was heard of it, stay.
+    /// `verses` is the whole chapter in `translation_id`. Returns `false`, with nothing changed,
+    /// when that Bible lacks the verse being read.
+    pub fn reword(&mut self, translation_id: i64, verses: Vec<(i32, String)>) -> bool {
+        let Some(verse) = self.verses.get(self.current_index).map(|verse| verse.verse_number) else {
+            return false;
+        };
+        if !verses.iter().any(|(number, text)| *number == verse && !text.trim().is_empty()) {
+            return false;
+        }
+        let stems: HashMap<u32, String> = self.vocab.drain().map(|(stem, id)| (id, stem)).collect();
+        let old = std::mem::take(self);
+        let started = self.start(
+            translation_id,
+            old.book_number,
+            &old.book_name,
+            old.chapter,
+            verse,
+            verses,
+        );
+        debug_assert!(started, "the verse was just found");
+
+        let new_ids = |ids: &mut dyn Iterator<Item = u32>| -> Vec<u32> {
+            ids.filter_map(|id| stems.get(&id)).flat_map(|stem| self.ids_of(stem)).collect()
+        };
+        let heard = new_ids(&mut (0..).zip(&old.heard).filter(|(_, heard)| **heard).map(|(id, _)| id));
+        let last_free = new_ids(&mut old.last_free.iter().copied());
+        let first_verse = old.first_verse.as_ref().map(|said| new_ids(&mut said.iter().copied()));
+        for id in heard {
+            self.heard[id as usize] = true;
+        }
+        self.last_free = last_free;
+        self.first_verse = first_verse;
+        self.active = old.active;
+        self.last_match_time = old.last_match_time;
+        self.bare_number_context = old.bare_number_context;
+        self.unread = old.unread;
+        self.only_named = old.only_named;
+        self.stale = old.stale;
+        self.preaching = old.preaching;
+        self.read_words = old.read_words;
+        self.read_unknown = old.read_unknown;
+        self.pending_chapter = old.pending_chapter;
+        self.lost = old.lost;
+        true
+    }
+
+    /// The verse being read right now, to put up again once its Bible changed. `None` when it
+    /// never went out, or the reading has stopped.
+    pub fn again(&self) -> Option<ReadingAdvance> {
+        let on_it = self.reading_on()
+            && !self.lost
+            && self.first_verse.is_none()
+            && self.last_match_time.elapsed() < STILL_ON_VERSE;
+        let verse = if on_it { self.current() } else { None };
+        verse.map(|verse| ReadingAdvance { reworded: true, ..verse })
     }
 
     /// True after the speaker went to a chapter that couldn't be opened.
@@ -711,18 +780,7 @@ impl ReadingMode {
         for stem in content_stems(text) {
             words += 1;
             let mut found = false;
-            let direct = self.vocab.get(&stem).copied();
-            let others = if direct.is_some() {
-                None
-            } else {
-                same_words().get(&stem)
-            };
-            for id in direct.into_iter().chain(
-                others
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|w| self.vocab.get(w).copied()),
-            ) {
+            for id in self.ids_of(&stem) {
                 found = true;
                 if !ids.contains(&id) {
                     ids.push(id);
@@ -731,6 +789,15 @@ impl ReadingMode {
             unknown += u32::from(!found);
         }
         (ids, words, unknown)
+    }
+
+    /// The chapter's words for `stem`: the word itself, or else what another translation says in
+    /// its place.
+    fn ids_of<'a>(&'a self, stem: &str) -> impl Iterator<Item = u32> + use<'a> {
+        let direct = self.vocab.get(stem).copied();
+        let others = if direct.is_some() { None } else { same_words().get(stem) };
+        let others = others.into_iter().flatten().filter_map(|word| self.vocab.get(word).copied());
+        direct.into_iter().chain(others)
     }
 
     /// Moves to the verse at `index` and returns the advance event.
@@ -768,6 +835,7 @@ impl ReadingMode {
             verse_text: verse.text.clone(),
             reference: format!("{} {}:{}", self.book_name, self.chapter, verse.verse_number),
             confidence: 1.0,
+            reworded: false,
         })
     }
 }

@@ -512,6 +512,29 @@ describe("Island", () => {
     act(() => useOutputStore.setState({ outputOpen: false }))
   })
 
+  it("shows a countdown running out of sight, and brings it back with one press", () => {
+    const back = () => page().querySelector<HTMLButtonElement>('[data-slot="countdown-back"]')
+    const { startCountdown, setProgram } = useBroadcastStore.getState()
+    act(() =>
+      startCountdown({
+        endsAtEpochMs: Date.now() + 90_000,
+        message: "Welcome",
+        onZero: "hold",
+      }),
+    )
+    // On screen, its time is there already.
+    expect(back()).toBeNull()
+    act(() => setProgram(verse("John 3:16")))
+    expect(back()?.textContent).toBe("Show countdown1:30")
+    // It is not on air, so nothing about it is red.
+    expect(back()?.outerHTML).not.toMatch(/live|red/)
+
+    act(() => back()!.click())
+    expect(useBroadcastStore.getState().programCountdown?.message).toBe("Welcome")
+    expect(back()).toBeNull()
+    act(() => useBroadcastStore.getState().stopCountdown())
+  })
+
   it("is not red while no screen reaches the room", () => {
     act(() => useBroadcastStore.setState({ program: verse("John 3:16") }))
     expect(text()).toContain("Room screen offJohn 3:16")
@@ -1289,6 +1312,26 @@ describe("Island", () => {
       over?.close()
       under.close()
     }
+  })
+
+  it("keeps the heard card's time while a Studio that shows it is on top", async () => {
+    act(() => island.hear(item("John 3:16", 1)))
+    const hidesAt = Date.now() + HEARD_MS
+    const studio = document.createElement("div")
+    studio.setAttribute("role", "dialog")
+    studio.dataset.state = "open"
+    studio.dataset.showsHeard = ""
+    await act(async () => {
+      document.body.appendChild(studio)
+    })
+    expect(island.get().hidesAt).toBe(hidesAt)
+    // Playing the slides covers the bar, so the time waits.
+    await act(async () => studio.removeAttribute("data-shows-heard"))
+    vi.setSystemTime(Date.now() + 60_000)
+    await act(async () => studio.setAttribute("data-shows-heard", ""))
+    expect(island.get().heard).toHaveLength(1)
+    expect(island.get().hidesAt).toBe(Date.now() + HEARD_MS)
+    await act(async () => studio.remove())
   })
 
   it("stops the heard card's time while a dialog covers it", async () => {

@@ -14,6 +14,7 @@ import { island } from "@/engine/island"
 import { startMicWatch, useMicCheck, useMicTest } from "@/engine/mic"
 import { transcription } from "@/engine/transcription"
 import { openSettings, SETTINGS_SECTIONS, useSettingsDialogStore } from "@/lib/settings-dialog"
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { useServiceKeys } from "@/lib/service-keys"
 import { useAudioStore } from "@/stores/audio-store"
 import { applyNdiOutput } from "@/lib/ndi-lifecycle"
@@ -58,10 +59,14 @@ beforeEach(async () => {
   useServiceKeys.setState({
     deepgram: { status: "idle", draft: "", request: 0 },
   })
-  useSettingsStore.setState({ deepgramApiKey: "dg-saved-key-1234" })
+  useSettingsStore.setState({
+    deepgramApiKey: "dg-saved-key-1234",
+    audioDeviceId: null,
+    micBeforePhone: null,
+  })
   useAudioStore.setState({ sourceLost: false, devices: [], level: { rms: 0, peak: 0 } })
   useTranscriptStore.setState({ isTranscribing: false, connectionStatus: "disconnected" })
-  useRemoteStore.setState({ servers: SERVERS_OFF })
+  useRemoteStore.setState({ servers: SERVERS_OFF, micReady: false })
   useBibleStore.setState({
     activeTranslationId: 1,
     translations: [
@@ -200,6 +205,40 @@ describe("SettingsDialog", () => {
     expect(button("Test mic").disabled).toBe(true)
   })
 
+  it("offers the preacher's phone once it is ready, and says how to connect one until then", async () => {
+    useAudioStore.setState({ devices: [{ id: "usb", name: "USB Mic", is_default: true }] as never })
+    open("audio")
+    await act(async () => {})
+    expect(dialog().textContent).toContain("then press Use this phone as the microphone on it.")
+    const link = [...region().querySelectorAll("button")].find(
+      (b) => b.textContent === "Remote control",
+    )
+    act(() => link!.click())
+    expect(nameOf(region())).toBe("Remote control")
+
+    act(() => {
+      openSettings("audio")
+      useRemoteStore.setState({ micReady: true })
+    })
+    expect(region().textContent).toContain("A phone is ready. Choose Preacher's phone")
+    act(() => useSettingsStore.getState().setAudioDeviceId(PHONE_MIC))
+    expect(region().textContent).toContain(
+      "The phone sends sound only while Hark listens or you test it.",
+    )
+    // It sends nothing yet, so a quiet meter is not a fault.
+    const line = (name: string) =>
+      region().querySelector<HTMLElement>(`[data-hearing-status=${name}]`)!
+    expect(line("waiting").textContent).toBe("Press Test mic to check it")
+    expect(line("waiting").hidden).toBe(false)
+    expect(line("quiet").hidden).toBe(true)
+
+    act(() => useRemoteStore.setState({ micReady: false }))
+    expect(region().textContent).toContain("Hark can't reach the phone.")
+    act(() => useAudioStore.setState({ sourceLost: true }))
+    expect(region().querySelector("[role=alert]")?.textContent).toContain("Phone disconnected")
+    expect(region().textContent).toContain("Open Hark's page on the phone again and keep it open")
+  })
+
   it("says whether the mic hears anything in a status region that holds every line", async () => {
     useAudioStore.setState({ level: { rms: 0.2, peak: 0.2 } })
     open("audio")
@@ -207,7 +246,7 @@ describe("SettingsDialog", () => {
     const status = dialog()
       .querySelector<HTMLElement>("[role=meter]")!
       .parentElement!.parentElement!.querySelector<HTMLElement>("[role=status]")!
-    const [yes, no, failed] = status.querySelectorAll<HTMLElement>("[data-hearing-status]")
+    const [yes, no, , failed] = status.querySelectorAll<HTMLElement>("[data-hearing-status]")
     expect(yes.textContent).toBe("Hearing you")
     expect(yes.hidden).toBe(false)
     expect(no.textContent).toBe("Not hearing anything")
@@ -437,6 +476,15 @@ describe("SettingsDialog", () => {
     )
   })
 
+  it("turns off changing to the Bible being read", () => {
+    open("detection")
+    const match = document.getElementById("match-bible")!
+    expect(match.getAttribute("aria-checked")).toBe("true")
+    act(() => match.click())
+    expect(match.getAttribute("aria-checked")).toBe("false")
+    expect(invoke).toHaveBeenCalledWith("set_match_bible", { on: false })
+  })
+
   it("names hymns in the automatic switch and warns with it, since a heard hymn goes live too", () => {
     open("detection")
     const auto = document.getElementById("auto-take")!
@@ -605,16 +653,29 @@ describe("SettingsDialog", () => {
 })
 
 describe("Words on screen", () => {
+  it("fills the screen until the operator turns it off", () => {
+    useSettingsStore.setState({ fillScreen: true })
+    open("words")
+    const toggle = document.getElementById("fill-screen") as HTMLButtonElement
+    expect(toggle.labels[0]?.textContent).toBe("Fill the screen")
+    expect(toggle.getAttribute("aria-checked")).toBe("true")
+    act(() => toggle.click())
+    expect(useSettingsStore.getState().fillScreen).toBe(false)
+    expect(toggle.getAttribute("aria-checked")).toBe("false")
+    act(() => toggle.click())
+    expect(useSettingsStore.getState().fillScreen).toBe(true)
+  })
+
   it("turns Keep words large off and says words shrink before they move on", () => {
     useSettingsStore.setState({ keepWordsLarge: true })
     open("words")
     const toggle = document.getElementById("keep-words-large")!
     expect(toggle.getAttribute("aria-checked")).toBe("true")
-    expect(dialog().textContent).toContain("Words stay at their theme's size.")
+    expect(dialog().textContent).toContain("Words never get smaller than the word size below.")
     act(() => toggle.click())
     expect(useSettingsStore.getState().keepWordsLarge).toBe(false)
     expect(toggle.getAttribute("aria-checked")).toBe("false")
-    expect(dialog().textContent).toContain("down to three quarters of their size")
+    expect(dialog().textContent).toContain("shrink to three quarters of the word size below")
   })
 })
 

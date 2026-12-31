@@ -7,6 +7,7 @@ import { slidesForItem, themeForScreen } from "./schedule-slides"
 import { adaptThemeToScreen } from "./screen-geometry"
 import { songDesignOf } from "./song-style"
 import { computeVerseLayoutMetrics } from "./verse-renderer"
+import { roomyMarginTheme } from "@/test/scripture-theme"
 
 // Song slides split, and long words are measured, only where there's a
 // canvas, so this runs with one.
@@ -140,7 +141,7 @@ const ESTHER: ScriptureScheduleItem = {
 describe("Word size on scripture", () => {
   it("draws every part of a long verse at one size, small enough for its widest word", () => {
     const square = { width: 1080, height: 1080 }
-    const base = BUILTIN_THEMES[0]
+    const base = roomyMarginTheme
     const slides = slidesForItem(ESTHER, base, undefined, { screen: square, large: true, size: 2 })
     expect(slides.length).toBeGreaterThan(1)
     const scale = slides[0].render.textScale!

@@ -4,6 +4,8 @@ import {
   applyTextTransform,
   resolveTextTransform,
   fontOf,
+  wordWidths,
+  wrapEven,
   wrapSong,
   wrapText,
   type TextWidth,
@@ -31,6 +33,24 @@ export function calculateMaxAvailableVerseHeight(
     default:
       return textRect.height
   }
+}
+
+/** Words grow to at most this many times the size they would have had. */
+const FILL_GROWTH = 2.5
+
+/**
+ * The biggest size words of `size` grow to when they fill the screen, on a box
+ * `room` tall. A sixth of the screen's shorter side keeps "Jesus wept" from
+ * shouting, and room for two lines keeps a lower third a lower third.
+ */
+export function fillLimit(theme: BroadcastTheme, size: number, room: number): number {
+  const { width, height } = theme.resolution
+  const limit = Math.min(
+    size * FILL_GROWTH,
+    Math.min(width, height) / 6,
+    room / (theme.verseText.lineHeight * 2),
+  )
+  return Math.max(size, limit)
 }
 
 /** Binary-search the largest verse font size that fits within `maxHeight`. */
@@ -62,7 +82,7 @@ export function calculateScaledFontSize(
     }
 
     // If I use this font size, how tall will the verse be?
-    const metrics = measureVerseHeight(ctx, testTheme, verse, textRectWidth)
+    const metrics = measureVerseHeight(ctx, testTheme, verse, textRectWidth, wrapText)
 
     // Check if the rendered verse is still too big to fit
     if (metrics.height <= maxHeight) {
@@ -79,13 +99,14 @@ export function calculateScaledFontSize(
 }
 
 /** Compose a block's segments into the wrapped string (verse numbers inline
- *  when visible). Shared by measurement and drawing so they stay in lockstep. */
+ *  when visible, held to their first word so none is left at a line's end).
+ *  Shared by measurement and drawing so they stay in lockstep. */
 export function composeBlockText(segments: VerseSegment[], theme: BroadcastTheme): string {
   const vt = theme.verseText
   const vn = theme.verseNumbers
   let fullText = ""
   for (const segment of segments) {
-    if (vn.visible && segment.verseNumber !== undefined) fullText += `${segment.verseNumber} `
+    if (vn.visible && segment.verseNumber !== undefined) fullText += `${segment.verseNumber}\u00a0`
     fullText += `${segment.text} `
   }
   return applyTextTransform(fullText.trim(), resolveTextTransform(vt.textTransform))
@@ -106,15 +127,34 @@ function setBlockFont(ctx: CanvasRenderingContext2D, theme: BroadcastTheme, font
 
 /**
  * How a verse's words wrap. Measuring and drawing both ask here, so they
- * agree. Justified rows are stretched to the edge, so they fill up first.
+ * agree. A hymn breaks where a singer would pause, and centred scripture gets
+ * even lines. Justified rows are stretched to the edge, so they fill up first.
  */
-export function wrapFor(theme: BroadcastTheme, verse: VerseRenderData): typeof wrapSong {
+export function wrapFor(theme: BroadcastTheme, verse: VerseRenderData): typeof wrapText {
   const align = resolveHorizontalAlign(
     theme.verseText.horizontalAlign,
     theme.layout.textAlign,
     true,
   )
-  return verse.song && align !== "justify" ? wrapSong : wrapText
+  if (verse.song) return align === "justify" ? wrapText : wrapSong
+  return align === "center" ? wrapEven : wrapText
+}
+
+/** How wide each word of a block, and the space between two, draws at `fontSize`. */
+export function blockWidths(
+  ctx: CanvasRenderingContext2D,
+  theme: BroadcastTheme,
+  segments: VerseSegment[],
+  fontSize: number,
+): { widths: number[]; space: number } {
+  ctx.save()
+  try {
+    setBlockFont(ctx, theme, fontSize)
+    const widths = wordWidths(ctx, composeBlockText(segments, theme).split(/[ \n]/))
+    return { widths, space: ctx.measureText(" ").width }
+  } finally {
+    ctx.restore()
+  }
 }
 
 /** How wide the widest word of a block draws at `fontSize`, as {@link wrapText} splits words. */
@@ -124,17 +164,7 @@ export function widestWord(
   segments: VerseSegment[],
   fontSize: number,
 ): number {
-  ctx.save()
-  try {
-    setBlockFont(ctx, theme, fontSize)
-    let widest = 0
-    for (const word of composeBlockText(segments, theme).split(/[ \n]/)) {
-      widest = Math.max(widest, ctx.measureText(word).width)
-    }
-    return widest
-  } finally {
-    ctx.restore()
-  }
+  return Math.max(...blockWidths(ctx, theme, segments, fontSize).widths)
 }
 
 /**
@@ -173,7 +203,7 @@ function measureBlockHeight(
   segments: VerseSegment[],
   textRectWidth: number,
   fontSize: number,
-  wrap: typeof wrapSong,
+  wrap: typeof wrapText,
 ): { height: number; maxLineWidth: number } {
   const vt = theme.verseText
   const verseAlign = resolveHorizontalAlign(vt.horizontalAlign, theme.layout.textAlign, true)

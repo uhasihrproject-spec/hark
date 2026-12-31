@@ -23,7 +23,7 @@ import {
   type VerseLayoutMetrics,
   type SongMetrics,
 } from "./layout"
-import { widestWord, measureVerseHeight } from "./measure"
+import { fillLimit, widestWord, measureVerseHeight } from "./measure"
 
 // A hymn slide draws through the song look in the theme: the layout places
 // the words, a chorus can take its own style, long verses shrink to fit
@@ -168,7 +168,21 @@ function placeSongWords(
   }
   // Word size in Settings makes the words bigger than the theme's own.
   const want = Math.round(theme.verseText.fontSize * boxes.sizeFactor * (verse.textScale ?? 1))
-  return { theme, design, boxes, lyrics, align, placed, fits, fitsDown, acrossSize, want }
+  return {
+    theme,
+    design,
+    boxes,
+    lyrics,
+    align,
+    placed,
+    at,
+    widest,
+    across,
+    fits,
+    fitsDown,
+    acrossSize,
+    want,
+  }
 }
 
 /** A hymn slide's words placed in its layout and fitted, on the design size. */
@@ -214,6 +228,55 @@ export function songWordsReach(
   // judging it would cut a line into tiny pieces at a very big size.
   if (!design.autoFit) return fitsDown(want)
   return fitsDown(Math.max(Math.round(want * share), Math.min(want, Math.round(SONG_MIN_PT))))
+}
+
+/**
+ * The size a hymn slide's words fill their box at, as a share of the theme's
+ * and no more than `most`. They grow only while every line keeps the rows it
+ * had, since a sung line broken in two is harder to follow than a smaller
+ * one. Words too long for the box come back at the size they shrink to, and a
+ * slide that has no say in the hymn's size gives `most` back.
+ */
+export function songFillShare(
+  ctx: CanvasRenderingContext2D,
+  theme: BroadcastTheme,
+  verse: VerseRenderData,
+  most: number,
+): number {
+  if (!verse.song || verse.song.kind === "title") return most
+  const words = placeSongWords(ctx, theme, verse)
+  const { theme: look, design, boxes, lyrics, at, widest, across, fits, want } = words
+  // Auto-fit off keeps the size the theme sets.
+  if (!design.autoFit) return Math.min(most, verse.textScale ?? 1)
+  const full = look.verseText.fontSize * boxes.sizeFactor
+  const top = Math.floor(Math.min(most * full, fillLimit(look, want, boxes.lyrics.height)))
+  const measure = (size: number) => measureVerseHeight(ctx, at(size), lyrics, boxes.lyrics.width)
+  const start = measure(want)
+  const rows = (height: number, size: number) =>
+    Math.round(height / (size * look.verseText.lineHeight))
+  const good = (size: number, { height, maxLineWidth } = measure(size)) =>
+    height <= boxes.lyrics.height &&
+    rows(height, size) <= rows(start.height, want) &&
+    (lyrics.secondary ? widest(size) : maxLineWidth) <= across + 0.5
+  if (!good(want, start)) {
+    const { size, overflow } = fitFontSize(want, SONG_MIN_PT, fits)
+    return overflow ? most : Math.min(most, size / full)
+  }
+  if (top <= want) return Math.min(most, want / full)
+  if (good(top)) return Math.min(most, top / full)
+  let low = want
+  let high = top - 1
+  // The longest line or the height nearly always sets the size, so the search
+  // tries where they say, then the size beside it, and only then halves.
+  let next = Math.floor(
+    want * Math.min(across / start.maxLineWidth, boxes.lyrics.height / start.height),
+  )
+  for (let tries = 0; low < high; tries++) {
+    const size = tries < 2 ? Math.min(high, Math.max(low + 1, next)) : Math.ceil((low + high) / 2)
+    if (good(size)) next = (low = size) + 1
+    else next = high = size - 1
+  }
+  return low / full
 }
 
 export function computeSongMetrics(

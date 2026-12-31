@@ -1,6 +1,7 @@
 import { create } from "zustand"
 import type { Store } from "@tauri-apps/plugin-store"
 import { openStore, saveOrReport } from "@/lib/saved-store"
+import { PHONE_MIC } from "@/lib/phone-mic"
 import { flag, number, oneOf, text } from "@/lib/saved-value"
 import { invoke } from "@tauri-apps/api/core"
 import { DEFAULT_TRANSITION } from "@/types/transition"
@@ -75,11 +76,16 @@ function clampSoundStrength(value: unknown): number {
 interface SettingsState {
   deepgramApiKey: string | null
   audioDeviceId: string | null
+  /** The computer's mic from before the phone was chosen, to go back to. The phone lasts
+   *  only while Hark is open, so this is what gets saved. */
+  micBeforePhone: string | null
   gain: number
   /** Sure verses and songs Hark hears join the schedule. Replaces the old
    *  `autoMode` key, which nothing read, so its saved `false` cannot turn
    *  this off for people who never chose that. */
   addHeardToSchedule: boolean
+  /** Change to the Bible Hark hears being read. */
+  matchBible: boolean
   /** When on, high-confidence direct detections go to Live on their own. */
   autoTake: boolean
   /** How sure Hark must be before a hit counts as sure, 0.80 to 1. */
@@ -122,6 +128,9 @@ interface SettingsState {
   hotkeys: Overrides
   /** The key layout last seen, so a moved key is announced once. See KEY_LAYOUT. */
   keyLayout: number
+  /** Verses, hymns and songs draw as big as fit the screen, past their theme's
+   *  size. Off, they stay at that size however few words there are. */
+  fillScreen: boolean
   /** Verses and hymns stay at their theme's full size on screen. What doesn't
    *  fit goes on to the next slide, in whole lines. Off, words shrink to fit,
    *  down to three quarters of their size, before they move on. */
@@ -156,6 +165,7 @@ interface SettingsState {
   setAudioDeviceId: (id: string | null) => void
   setGain: (gain: number) => void
   setAddHeardToSchedule: (add: boolean) => void
+  setMatchBible: (on: boolean) => void
   setAutoTake: (auto: boolean) => void
   setConfidenceThreshold: (threshold: number) => void
   setSttProvider: (provider: SttProvider) => void
@@ -174,6 +184,7 @@ interface SettingsState {
   setSetupDone: (done: boolean) => void
   setTourOffered: (offered: boolean) => void
   setHotkeys: (hotkeys: Overrides) => void
+  setFillScreen: (fill: boolean) => void
   setKeepWordsLarge: (large: boolean) => void
   setWordSize: (percent: number) => void
   setSummariesEnabled: (on: boolean) => void
@@ -193,8 +204,10 @@ interface SettingsState {
 export const useSettingsStore = create<SettingsState>((set) => ({
   deepgramApiKey: null,
   audioDeviceId: null,
+  micBeforePhone: null,
   gain: 1.0,
   addHeardToSchedule: true,
+  matchBible: true,
   autoTake: false,
   confidenceThreshold: MIN_CONFIDENCE_THRESHOLD,
   sttProvider: "whisper",
@@ -213,6 +226,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   tourOffered: false,
   hotkeys: {},
   keyLayout: KEY_LAYOUT,
+  fillScreen: true,
   keepWordsLarge: true,
   wordSize: WORD_SIZE_MIN,
   summariesEnabled: true,
@@ -229,9 +243,18 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   soundOnReadings: false,
 
   setDeepgramApiKey: (deepgramApiKey) => set({ deepgramApiKey }),
-  setAudioDeviceId: (audioDeviceId) => set({ audioDeviceId }),
+  setAudioDeviceId: (audioDeviceId) =>
+    set((s) =>
+      audioDeviceId === PHONE_MIC && s.audioDeviceId !== PHONE_MIC
+        ? { audioDeviceId, micBeforePhone: s.audioDeviceId }
+        : { audioDeviceId },
+    ),
   setGain: (gain) => set({ gain }),
   setAddHeardToSchedule: (addHeardToSchedule) => set({ addHeardToSchedule }),
+  setMatchBible: (matchBible) => {
+    set({ matchBible })
+    void invoke("set_match_bible", { on: matchBible })
+  },
   setAutoTake: (autoTake) => set({ autoTake }),
   setConfidenceThreshold: (threshold) => {
     if (Number.isFinite(threshold)) set({ confidenceThreshold: clampThreshold(threshold) })
@@ -262,6 +285,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setSetupDone: (setupDone) => set({ setupDone }),
   setTourOffered: (tourOffered) => set({ tourOffered }),
   setHotkeys: (hotkeys) => set({ hotkeys }),
+  setFillScreen: (fillScreen) => set({ fillScreen }),
   setKeepWordsLarge: (keepWordsLarge) => set({ keepWordsLarge }),
   setWordSize: (percent) => set({ wordSize: clampWordSize(percent) }),
   setSummariesEnabled: (summariesEnabled) => set({ summariesEnabled }),
@@ -296,6 +320,7 @@ const SAVED = {
   audioDeviceId: text,
   gain: savedGain,
   addHeardToSchedule: flag,
+  matchBible: flag,
   autoTake: flag,
   // A threshold saved by an older version can sit below the floor.
   confidenceThreshold: clampThreshold,
@@ -314,6 +339,7 @@ const SAVED = {
   // A saved key that is not a binding, or clashes, falls back to its default.
   hotkeys: sanitizeOverrides,
   keyLayout: number,
+  fillScreen: flag,
   keepWordsLarge: flag,
   wordSize: clampWordSize,
   summariesEnabled: flag,
@@ -426,6 +452,8 @@ export function hydrateSettings(): Promise<void> {
 
     void invoke("set_hymnals_off", { slugs: useSettingsStore.getState().hymnalsOff })
 
+    void invoke("set_match_bible", { on: useSettingsStore.getState().matchBible })
+
     // Sync the AI-acceleration preference to the Rust backend after hydration.
     void invoke("set_ai_acceleration", {
       mode: useSettingsStore.getState().aiAcceleration,
@@ -470,8 +498,11 @@ export function flushSettings(): Promise<void> {
 function persistAll(state: SettingsState): Promise<void> {
   return saveOrReport("settings.json", "settings", async () => {
     const store = await getStore()
+    const audioDeviceId =
+      state.audioDeviceId === PHONE_MIC ? state.micBeforePhone : state.audioDeviceId
+    const saved = { ...state, audioDeviceId }
     for (const key of PERSISTED_KEYS) {
-      await store.set(key, state[key] as unknown)
+      await store.set(key, saved[key] as unknown)
     }
     if (retiredOnDisk) {
       for (const key of RETIRED_KEYS) await store.delete(key)

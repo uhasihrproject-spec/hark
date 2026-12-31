@@ -34,7 +34,7 @@ const EMPTY: Omit<SideView, "status" | "held"> = {
   ending: null,
 }
 
-/** A passage or song split by its theme, the main screen and Keep words large, as the screen splits it. */
+/** A passage or song split by its theme, the main screen and the Words on screen settings, as the screen splits it. */
 function useSlidesOf(item: ScheduleItem | null): ScheduleSlide[] {
   const scriptureTheme = useBroadcastStore((s) => s.themes.find((t) => t.id === s.scriptureThemeId))
   const songTheme = useBroadcastStore((s) => s.themes.find((t) => t.id === s.songThemeId))

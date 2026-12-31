@@ -19,6 +19,8 @@ struct TranslationSwitch {
     abbreviation: String,
     #[serde(flatten)]
     translation: ActiveTranslation,
+    /// Nobody asked for it: Hark heard it being read.
+    read: bool,
 }
 
 /// A spoken Bible switch: its number, taken when it was heard, the session
@@ -150,6 +152,7 @@ pub(super) fn check_translation_command<R: Runtime>(
                         TranslationSwitch {
                             abbreviation: abbrev.to_string(),
                             translation,
+                            read: false,
                         },
                     );
                 }
@@ -165,6 +168,39 @@ pub(super) fn check_translation_command<R: Runtime>(
         })
     });
     hear_switch(switches, live, abbrev);
+}
+
+/// Change from the Bible `from` to the one heard being read, and tell the page. Returns `false`,
+/// with nothing changed, when another was picked meanwhile, it was removed, or the session is over.
+pub(super) fn change_to_the_one_read<R: Runtime>(
+    app: &AppHandle<R>,
+    live: &Live,
+    from: i64,
+    to: i64,
+) -> bool {
+    let managed: State<'_, Mutex<AppState>> = app.state();
+    let _change = crate::state::bible_change();
+    let Ok(db) = crate::state::bible_db(&managed) else { return false };
+    let bibles = match db.list_translations() {
+        Ok(bibles) => bibles,
+        Err(e) => {
+            bible_read_failed(app, live, "Changing to the Bible being read", &e);
+            return false;
+        }
+    };
+    let Some(bible) = bibles.into_iter().find(|bible| bible.id == to) else { return false };
+    let switched = {
+        let mut state = lock_or_recover(&managed);
+        if state.active_translation_id != from {
+            return false;
+        }
+        switch_translation(&mut state, live, number_switch(), to)
+    };
+    let Some(translation) = switched else { return false };
+    log::info!("[STT] The {} is being read: switched to it (id={to})", bible.abbreviation);
+    let switch = TranslationSwitch { abbreviation: bible.abbreviation, translation, read: true };
+    emit_tagged(app, "translation_command", live.session, switch);
+    true
 }
 
 /// Set the active translation for a voice command as switch `revision`, but

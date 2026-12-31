@@ -93,6 +93,7 @@ function backOut(): boolean {
   if (pt.confirm) presThemeUi.set({ confirm: null, afterLeave: null })
   else if (pt.deleting) presThemeUi.set({ deleting: null })
   else if (ui.crop) act.cancelCrop()
+  else if (ui.painting) act.stopPainting()
   else if (ui.panel) studioUi.set({ panel: null })
   else if (ps().selectedIds.length > 0) ps().setSelection([])
   else return false
@@ -214,6 +215,7 @@ export function PresThemeStudio({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
           data-studio-root
+          data-shows-heard=""
           aria-describedby={undefined}
           className="fixed inset-0 z-50 flex flex-col bg-canvas text-text outline-none"
           // The canvas takes focus once it is measured. See attachPage in canvas.tsx.
@@ -267,7 +269,7 @@ export function PresThemeStudio({
                   keysBack={focusWork}
                 />
                 {drawerOpen && !panel && <StudioLibrary />}
-                <Stage />
+                <Stage onLeave={back} />
                 <StudioSidePanel />
               </>
             )}

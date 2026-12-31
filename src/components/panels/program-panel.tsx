@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { mainSwitch } from "@/engine/main-switch"
 import { summaryLabel, useSummaryDeck } from "@/engine/summary-deck"
 import { staleNote } from "@/lib/summary-points"
@@ -31,11 +32,13 @@ import { totalClickSteps } from "@/lib/element-builds"
 import { visibleSlides } from "@/lib/presentation-migrate"
 import { slidesForItem } from "@/lib/schedule-slides"
 import { useRoomPicture } from "@/hooks/use-room-picture"
+import { useSwitchable } from "@/hooks/use-switchable"
 import { useSlideFit } from "@/hooks/use-slide-fit"
 import { transitionDurationSeconds } from "@/lib/transition"
 import { placeOf } from "./slide-strip/parts"
 import { useCoverNote, useHeldNote } from "./slide-strip/sides"
-import { MonitorIcon, MonitorOffIcon, XIcon } from "lucide-react"
+import { VersionButton, VersionDialog } from "./version-picker"
+import { BookOpenIcon, MonitorIcon, MonitorOffIcon, XIcon } from "lucide-react"
 
 /** Turning Main off asks first, and the Screens menu holds the question. */
 function switchMain(on: boolean) {
@@ -92,6 +95,10 @@ export function ProgramPanel() {
   const alert = useAlerts(alertShows)
   const alertOnTop = useAlerts((s) => s.up?.look.place === "top")
   const live = (seen && reachesRoom) || alert
+  // What the room sees when it isn't the whole item.
+  const only = logo ? "logo" : picture.cleared ? "words cleared" : null
+  const switchable = useSwitchable("screen") !== null
+  const [pickVersion, setPickVersion] = useState(false)
 
   // A deck counts its slides, and a song names its part as Slides does. A single
   // verse names what is on screen instead, as the reference bar over the monitor used to.
@@ -132,6 +139,7 @@ export function ProgramPanel() {
       <PanelHeader
         title="On screen"
         className={MONITOR_HEADER}
+        tag={live && !only && <OnAirTag />}
         icon={
           // Where the monitor gives way, this dot keeps its ring's meaning:
           // amber also for a frame the room kept from before a reload.
@@ -147,10 +155,18 @@ export function ProgramPanel() {
           )
         }
         menu={
-          <DropdownMenuItem onSelect={() => switchMain(!outputOpen)}>
-            {outputOpen ? <MonitorOffIcon /> : <MonitorIcon />}
-            {outputOpen ? "Turn off main screen…" : "Turn on main screen"}
-          </DropdownMenuItem>
+          <>
+            {switchable && (
+              <DropdownMenuItem onSelect={() => setPickVersion(true)}>
+                <BookOpenIcon />
+                Bible version…
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => switchMain(!outputOpen)}>
+              {outputOpen ? <MonitorOffIcon /> : <MonitorIcon />}
+              {outputOpen ? "Turn off main screen…" : "Turn on main screen"}
+            </DropdownMenuItem>
+          </>
         }
       >
         <RemoveAlert />
@@ -163,11 +179,7 @@ export function ProgramPanel() {
           warn={(seen && !reachesRoom) || retained}
           // On the dark fill, since a white slide can be behind it.
           tag={
-            live ? (
-              <OnAirTag only={logo ? "logo" : picture.cleared ? "words cleared" : null} />
-            ) : (
-              seen && <RoomOffTag className="bg-control" />
-            )
+            live ? only && <OnAirTag only={only} /> : seen && <RoomOffTag className="bg-control" />
           }
           tagLow={alert && alertOnTop}
         >
@@ -241,6 +253,7 @@ export function ProgramPanel() {
           >
             {roomNote ?? placeLabel}
           </span>
+          <VersionButton side="screen" className="@max-[224px]/controls:hidden" />
           {/* Remove takes the room screen to black without closing it,
               including a frame the room kept across a reload. In a narrow
               piece it becomes a circle and keeps its name. */}
@@ -256,6 +269,7 @@ export function ProgramPanel() {
           </Button>
         </div>
       </div>
+      <VersionDialog side="screen" open={pickVersion} onOpenChange={setPickVersion} />
     </div>
   )
 }

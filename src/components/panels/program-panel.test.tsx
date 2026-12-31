@@ -510,28 +510,28 @@ describe("On screen piece", () => {
     await act(async () => root.render(<ProgramPanel />))
     const tag = () => document.querySelector('[data-slot="monitor"] [data-slot="monitor-tag"]')!
     const fills = () => tag().className.match(/(?<=^|\s)bg-\S+/g)
-    expect(tag().textContent).toBe("On air")
-    expect(fills()).toEqual(["bg-live"])
-
     await act(async () => useOutputStore.setState({ outputOpen: false }))
     expect(tag().textContent).toBe("Room screen off")
     expect(fills()).toEqual(["bg-control"])
   })
 
-  it("takes On air off the words on a small monitor, and keeps Room screen off there", async () => {
-    // jsdom has no layout, so this checks the classes. The ring still says it is on air.
+  it("puts On air beside the title, off the words, and keeps Room screen off on the picture", async () => {
     useOutputStore.setState({ outputOpen: true })
     scheduleActions.cueVerse(VERSE, "John 3:16")
     scheduleActions.commitLive()
     await act(async () => root.render(<ProgramPanel />))
-    const tag = () => document.querySelector('[data-slot="monitor"] [data-slot="monitor-tag"]')!
-    expect(tag().textContent).toBe("On air")
-    expect(tag().classList).toContain("@max-[280px]/room:sr-only")
+    const inside = (slot: string) =>
+      document.querySelector(`[data-slot="${slot}"] [data-slot="monitor-tag"]`)
+    expect(inside("panel-header")!.textContent).toBe("On air")
+    expect(inside("monitor")).toBeNull()
+    // jsdom has no layout, so this checks the class. The ring still says it is on air.
+    expect(inside("panel-header")!.classList).toContain("@max-[216px]/panel-header:sr-only")
 
     // Something is wrong, so this one stays.
     await act(async () => useOutputStore.setState({ outputOpen: false }))
-    expect(tag().textContent).toBe("Room screen off")
-    expect(tag().className).not.toContain("sr-only")
+    expect(inside("panel-header")).toBeNull()
+    expect(inside("monitor")!.textContent).toBe("Room screen off")
+    expect(inside("monitor")!.className).not.toContain("sr-only")
   })
 
   it("keeps a slide that wipes or pushes in under the tag and the ring", async () => {
@@ -575,7 +575,7 @@ describe("On screen piece", () => {
     await act(async () => root.render(<ProgramPanel />))
     const monitor = document.querySelector<HTMLElement>('[data-slot="monitor"]')!
     const ring = () => monitor.querySelector('[data-slot="monitor-ring"]')!.getAttribute("class")
-    const tag = () => monitor.querySelector('[data-slot="monitor-tag"]')!.textContent
+    const tag = () => document.querySelector('[data-slot="monitor-tag"]')!.textContent
     expect(ring()).toContain("inset-ring-3")
     expect(ring()).toContain("inset-ring-live")
     expect(tag()).toBe("On air")
@@ -590,7 +590,7 @@ describe("On screen piece", () => {
     await act(async () => useBroadcastStore.getState().clearProgram())
     expect(ring()).toContain("inset-ring-hairline")
     expect(ring()).not.toContain("inset-ring-live")
-    expect(monitor.querySelector('[data-slot="monitor-tag"]')).toBeNull()
+    expect(document.querySelector('[data-slot="monitor-tag"]')).toBeNull()
 
     // The monitor is a size container and the frame takes the widest 16:9
     // box that fits both its width and its height.

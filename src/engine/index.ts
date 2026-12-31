@@ -11,11 +11,13 @@ import { startKeymap } from "./keymap"
 import { startLogoSlides } from "./logo"
 import { startMicWatch } from "./mic"
 import { startOutputEvents } from "./outputs"
+import { startPreacherWatch } from "./preacher-watch"
 import { startPressAfterDrag } from "./press-after-drag"
 import { startProgramVideo } from "./program-video"
 import { startRemote } from "./remote"
 import { startScreenWatch } from "./screen-watch"
 import { startSermonLoop } from "./sermon"
+import { startShownPassages } from "./shown-passages"
 import { startSongs } from "./songs"
 import { startSoundBackground } from "./sound-background"
 import { startSummaryDeck } from "./summary-deck"
@@ -44,6 +46,8 @@ const parts: Record<string, () => () => void> = {
   "heard list": startHeardShown,
   cloud: startCloud,
   sermon: startSermonLoop,
+  "sermon notes": startShownPassages,
+  "scriptures ahead": startPreacherWatch,
   // The summary deck in the schedule follows each rewrite and edit of its points.
   "summary deck": startSummaryDeck,
   keys: startKeymap,

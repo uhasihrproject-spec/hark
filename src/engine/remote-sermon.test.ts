@@ -12,6 +12,7 @@ const facts = (over: Partial<SermonFacts> = {}): SermonFacts => ({
   connected: false,
   sourceLost: false,
   micProblem: false,
+  phoneMic: false,
   didntStart: false,
   summariesOn: true,
   autoSave: false,
@@ -59,6 +60,14 @@ describe("the Sermon block a phone reads", () => {
     expect(sermonBlock(facts({ summariesOn: false })).after_end).toBe("timer")
     expect(sermonBlock(facts({ autoSave: true })).after_end).toBe("save")
     expect(sermonBlock(facts()).after_end).toBe("ask")
+  })
+
+  it("sends the preacher to the phone when the lost mic is one", () => {
+    const lost = facts({ ...running, sourceLost: true, micProblem: true, phoneMic: true })
+    const { detail } = sermonBlock(lost).banner!
+    expect(detail).toContain("The phone Hark listens to is disconnected.")
+    expect(detail).toContain("Open Hark's page on that phone again.")
+    expect(detail).not.toContain("on the computer")
   })
 
   it("offers Resume only while off, with the minutes", () => {

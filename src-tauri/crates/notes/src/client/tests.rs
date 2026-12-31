@@ -5,6 +5,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::*;
+use crate::protocol::{NoteScripture, PlanLinkRequest};
 use crate::store::tests::TempDir;
 use crate::testing::{Recorded, Reply, Stub};
 
@@ -456,6 +457,92 @@ async fn declining_an_invite_accepts_an_empty_204() {
     let id = Uuid::new_v4();
     client(&stub.url, &dir).decline_invite(id).await.unwrap();
     assert_eq!(stub.requests()[0].path, format!("/v1/invites/{id}/decline"));
+}
+
+#[tokio::test]
+async fn sharing_notes_puts_them_at_the_sermon_and_reads_the_address() {
+    let stub = Stub::start(|_| {
+        Reply::json(
+            200,
+            &json!({"url": "https://hark.example/n/abc", "expires_at": "2027-12-27T12:00:00Z"}),
+        )
+    })
+    .await;
+    let dir = TempDir::new();
+    seed(&dir, "a1", "r1", 900);
+    let id = Uuid::new_v4();
+    let notes = NotesRequest {
+        title: "Grace".into(),
+        preached_on: "2026-12-27".into(),
+        points: vec!["Grace comes first.".into()],
+        scriptures: vec![NoteScripture {
+            reference: "John 3:16".into(),
+            version: Some("NIV".into()),
+            text: None,
+        }],
+    };
+    let page = client(&stub.url, &dir).share_notes(id, &notes).await.unwrap();
+    assert_eq!(page.url, "https://hark.example/n/abc");
+    let seen = &stub.requests()[0];
+    assert_eq!(seen.method, "PUT");
+    assert_eq!(seen.path, format!("/v1/notes/{id}"));
+    assert_eq!(body_of(seen), serde_json::to_value(&notes).unwrap());
+}
+
+#[tokio::test]
+async fn taking_notes_down_accepts_an_empty_204() {
+    let stub = Stub::start(|_| Reply::text(204, "")).await;
+    let dir = TempDir::new();
+    seed(&dir, "a1", "r1", 900);
+    let id = Uuid::new_v4();
+    client(&stub.url, &dir).remove_notes(id).await.unwrap();
+    let seen = &stub.requests()[0];
+    assert_eq!((seen.method.as_str(), seen.path.as_str()), ("DELETE", format!("/v1/notes/{id}").as_str()));
+}
+
+#[tokio::test]
+async fn the_preachers_link_is_asked_for_with_the_bibles_here() {
+    let stub =
+        Stub::start(|_| Reply::json(200, &json!({"url": "https://hark.example/p/abc"}))).await;
+    let dir = TempDir::new();
+    seed(&dir, "a1", "r1", 900);
+    let ask = PlanLinkRequest {
+        versions: vec!["KJV".into(), "TWI".into()],
+        version: Some("KJV".into()),
+        renew: false,
+    };
+    let link = client(&stub.url, &dir).plan_link(&ask).await.unwrap();
+    assert_eq!(link.url, "https://hark.example/p/abc");
+    let seen = &stub.requests()[0];
+    assert_eq!((seen.method.as_str(), seen.path.as_str()), ("PUT", "/v1/plans/link"));
+    assert_eq!(body_of(seen), serde_json::to_value(&ask).unwrap());
+}
+
+#[tokio::test]
+async fn the_lists_sent_ahead_are_read_and_deleted() {
+    let id = Uuid::new_v4();
+    let stub = Stub::start(move |r| {
+        if r.method == "DELETE" {
+            return Reply::text(204, "");
+        }
+        // The name and the Bible may be left out.
+        Reply::json(
+            200,
+            &json!({"plans": [{
+                "id": id, "for_date": "2027-01-03", "scriptures": "John 3:16\nPsalm 23",
+                "sent_at": "2026-12-28T09:00:00Z", "sent_by": null
+            }]}),
+        )
+    })
+    .await;
+    let dir = TempDir::new();
+    seed(&dir, "a1", "r1", 900);
+    let cloud = client(&stub.url, &dir);
+    let plans = cloud.plans().await.unwrap();
+    assert_eq!((plans.len(), plans[0].id), (1, id));
+    assert_eq!(plans[0].version, None);
+    cloud.remove_plan(id).await.unwrap();
+    assert_eq!(stub.requests()[1].path, format!("/v1/plans/{id}"));
 }
 
 #[tokio::test]

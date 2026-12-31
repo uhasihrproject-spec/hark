@@ -6,9 +6,11 @@ vi.mock("@tauri-apps/api/event", () => ({
   emit: vi.fn(() => Promise.resolve()),
 }))
 
+import { invoke } from "@tauri-apps/api/core"
 import { useBroadcastStore } from "@/stores"
 import { isCleared, isHeld } from "@/stores/broadcast-store"
 import { startCountdownWatch } from "./countdown"
+import { island } from "./island"
 import type { CountdownState } from "@/types"
 
 const countdown = (onZero: CountdownState["onZero"], inMs: number): CountdownState => ({
@@ -22,7 +24,13 @@ describe("countdown watch", () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    useBroadcastStore.setState({ programCountdown: null, preBlackCountdown: null, cover: "none" })
+    useBroadcastStore.setState({
+      programCountdown: null,
+      preBlackCountdown: null,
+      waitingCountdown: null,
+      cover: "none",
+    })
+    island.reset()
     stop = startCountdownWatch()
   })
 
@@ -63,6 +71,44 @@ describe("countdown watch", () => {
     useBroadcastStore.setState({ programCountdown: countdown(onZero, 1000) })
     vi.advanceTimersByTime(2000)
     expect(useBroadcastStore.getState().programCountdown).not.toBeNull()
+  })
+
+  it.each(["black", "hold", "message"] as const)(
+    "ends a %s countdown out of sight, says so once and leaves the room alone",
+    (onZero) => {
+      const store = useBroadcastStore.getState
+      const verse = { reference: "John 3:16", segments: [{ text: "For God so loved" }] }
+      store().startCountdown(countdown(onZero, 5000))
+      store().setProgram(verse)
+      const { programRev } = store()
+      vi.mocked(invoke).mockClear()
+      const say = vi.spyOn(island, "notify")
+
+      vi.advanceTimersByTime(4999)
+      expect(store().waitingCountdown).not.toBeNull()
+      expect(say).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(60_000)
+      expect(store().waitingCountdown).toBeNull()
+      expect(say).toHaveBeenCalledOnce()
+      expect(store().program).toEqual(verse)
+      expect(store().programRev).toBe(programRev)
+      expect(invoke).not.toHaveBeenCalled()
+      say.mockRestore()
+    },
+  )
+
+  it("ends on screen as set after it was brought back, and says nothing", () => {
+    const store = useBroadcastStore.getState
+    const say = vi.spyOn(island, "notify")
+    store().startCountdown(countdown("black", 5000))
+    store().setProgram({ reference: "John 3:16", segments: [{ text: "x" }] })
+    vi.advanceTimersByTime(3000)
+    store().resumeCountdown()
+    vi.advanceTimersByTime(2000)
+    expect(isHeld(store())).toBe(false)
+    expect(store().programCountdown).toBeNull()
+    expect(say).not.toHaveBeenCalled()
+    say.mockRestore()
   })
 
   it("does not clear a countdown that replaced the one it armed for", () => {

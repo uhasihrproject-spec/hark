@@ -278,7 +278,8 @@ export function MainPreview({
       tag={
         !thumb &&
         (live ? (
-          <OnAirTag />
+          // The words can start under it, and the screen's row says On air in sight.
+          <OnAirTag className="sr-only" />
         ) : (
           trouble && (
             <span className="inline-flex h-6 items-center rounded-full bg-warning px-2.5 text-sm font-semibold text-ink">

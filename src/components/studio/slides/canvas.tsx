@@ -159,6 +159,7 @@ export function SlidesCanvas() {
   const zoom = useStudioUi((s) => s.zoom)
   const editingTextId = useStudioUi((s) => s.editingTextId)
   const crop = useStudioUi((s) => s.crop)
+  const painting = useStudioUi((s) => s.painting)
   const { editing, slideSize, elements, masterEls, previewSlide, trialSlide } = useShownSlide()
 
   // Pick from slide reads this page while the designer is open.
@@ -221,6 +222,10 @@ export function SlidesCanvas() {
       return
     }
     if (e.button !== 0) return
+    if (painting) {
+      if (hit) act.paint(hit)
+      return
+    }
     if (!hit) {
       startMarquee(view, e)
       return
@@ -240,7 +245,7 @@ export function SlidesCanvas() {
   }
 
   const onDoubleClick = (e: ReactMouseEvent) => {
-    if (trialSlide) return
+    if (trialSlide || painting) return
     const id = (e.target as HTMLElement).closest<HTMLElement>("[data-eid]")?.dataset.eid
     const el = id ? currentElements().find((x) => x.id === id) : null
     if (!el || el.locked) return
@@ -329,7 +334,7 @@ export function SlidesCanvas() {
                       }
                       style={{
                         ...wrapperStyle(el),
-                        cursor: el.locked ? "default" : "move",
+                        cursor: painting ? "copy" : el.locked ? "default" : "move",
                         visibility:
                           el.id === editingTextId || el.id === crop?.id ? "hidden" : undefined,
                         outline:
@@ -392,7 +397,7 @@ export function SlidesCanvas() {
                     locked={
                       !!single?.locked || (selected.length > 0 && selected.every((x) => x.locked))
                     }
-                    resizable={!!single && !single.locked}
+                    resizable={!!single && !single.locked && !painting}
                     onResize={(e, handle) => {
                       e.stopPropagation()
                       if (single && !single.locked && e.button === 0)

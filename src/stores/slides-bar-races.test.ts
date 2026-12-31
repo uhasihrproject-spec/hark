@@ -16,10 +16,9 @@ vi.mock("@/lib/measure-canvas", async (importOriginal) => ({
 import { showHeardVerse } from "@/engine/heard-today"
 import { SETTLE_MS } from "@/engine/island"
 import { notify } from "@/engine/notify"
-import { BUILTIN_THEMES } from "@/lib/builtin-themes"
 import { fetchChapter, forgetChapters } from "@/lib/chapters"
 import { slidesForItem } from "@/lib/schedule-slides"
-import { oneLineScriptureTheme as packed } from "@/test/scripture-theme"
+import { oneLineScriptureTheme as packed, roomyMarginTheme } from "@/test/scripture-theme"
 import { useBroadcastStore } from "./broadcast-store"
 import { scheduleActions, startPassageFollow, useScheduleStore } from "./schedule-store"
 import { useSettingsStore } from "./settings-store"
@@ -38,12 +37,12 @@ const verse = (n: number, text = `Verse ${n} of the chapter, with a few words in
 const CHAPTER = [1, 2, 3, 4, 5].map((n) => verse(n))
 
 const sized = (id: string, scale: number) => ({
-  ...BUILTIN_THEMES[0],
+  ...roomyMarginTheme,
   id,
   builtin: false,
   verseText: {
-    ...BUILTIN_THEMES[0].verseText,
-    fontSize: BUILTIN_THEMES[0].verseText.fontSize * scale,
+    ...roomyMarginTheme.verseText,
+    fontSize: roomyMarginTheme.verseText.fontSize * scale,
   },
 })
 // Small type fits three verses on one page. Big type needs a page per verse.
@@ -112,8 +111,8 @@ beforeEach(() => {
   invokeMock.mockReset()
   invokeMock.mockResolvedValue(undefined)
   forgetChapters()
-  // These pages were measured with words shrinking before they split.
-  useSettingsStore.setState({ keepWordsLarge: false })
+  // These pages were measured with words shrinking before they split, at their theme's size.
+  useSettingsStore.setState({ keepWordsLarge: false, fillScreen: false })
   useScheduleStore.setState({
     items: [],
     activeItemId: null,
@@ -127,7 +126,7 @@ beforeEach(() => {
     preview: null,
     previewMedia: null,
     previewSlide: null,
-    themes: [...BUILTIN_THEMES, SMALL, BIG],
+    themes: [roomyMarginTheme, SMALL, BIG],
     scriptureThemeId: SMALL.id,
   })
 })
@@ -521,11 +520,11 @@ describe("a new main screen shape", () => {
     const stop = startPassageFollow()
     try {
       shape(1920, 1080)
-      useBroadcastStore.setState({ scriptureThemeId: BUILTIN_THEMES[0].id })
+      useBroadcastStore.setState({ scriptureThemeId: roomyMarginTheme.id })
       const passage = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => verse(n, WORDS))
       scheduleActions.cuePassage(passage, "John 1:1-8")
       const cued = useScheduleStore.getState().cuedItem!
-      const wide = slidesForItem(cued, BUILTIN_THEMES[0], undefined, {
+      const wide = slidesForItem(cued, roomyMarginTheme, undefined, {
         screen: { width: 1920, height: 1080 },
         large: true,
       })
@@ -534,7 +533,7 @@ describe("a new main screen shape", () => {
       const first = useBroadcastStore.getState().preview!.segments[0].verseNumber
 
       shape(1080, 1080)
-      const square = slidesForItem(cued, BUILTIN_THEMES[0], undefined, {
+      const square = slidesForItem(cued, roomyMarginTheme, undefined, {
         screen: { width: 1080, height: 1080 },
         large: true,
       })
@@ -555,13 +554,13 @@ describe("a new main screen shape", () => {
     try {
       shape(1080, 1080)
       useSettingsStore.setState({ keepWordsLarge: false })
-      useBroadcastStore.setState({ scriptureThemeId: BUILTIN_THEMES[0].id })
+      useBroadcastStore.setState({ scriptureThemeId: roomyMarginTheme.id })
       // Two sentences a verse fit a square slide at three quarters size, not at full size.
       const passage = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => verse(n, `${WORDS} ${WORDS}`))
       scheduleActions.cuePassage(passage, "John 1:1-8")
       const cued = useScheduleStore.getState().cuedItem!
       const fit = (large: boolean) => ({ screen: { width: 1080, height: 1080 }, large })
-      const small = slidesForItem(cued, BUILTIN_THEMES[0], undefined, fit(false))
+      const small = slidesForItem(cued, roomyMarginTheme, undefined, fit(false))
       scheduleActions.commitLive()
       const onAir = programWords()
       // Take moved Preview on, so cue the passage again at its last page.
@@ -570,7 +569,7 @@ describe("a new main screen shape", () => {
       const last = useBroadcastStore.getState().preview!.segments.at(-1)!.verseNumber
 
       useSettingsStore.setState({ keepWordsLarge: true })
-      const large = slidesForItem(cued, BUILTIN_THEMES[0], undefined, fit(true))
+      const large = slidesForItem(cued, roomyMarginTheme, undefined, fit(true))
       expect(large.length).toBeGreaterThan(small.length)
       const { cuedIndex } = useScheduleStore.getState()
       const shown = large[cuedIndex].render.segments
@@ -588,12 +587,12 @@ describe("a new main screen shape", () => {
     try {
       shape(1080, 1080)
       useSettingsStore.setState({ keepWordsLarge: true, wordSize: 100 })
-      useBroadcastStore.setState({ scriptureThemeId: BUILTIN_THEMES[0].id })
+      useBroadcastStore.setState({ scriptureThemeId: roomyMarginTheme.id })
       const passage = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => verse(n, WORDS))
       scheduleActions.cuePassage(passage, "John 1:1-8")
       const cued = useScheduleStore.getState().cuedItem!
       const fit = (size: number) => ({ screen: { width: 1080, height: 1080 }, large: true, size })
-      const normal = slidesForItem(cued, BUILTIN_THEMES[0], undefined, fit(1))
+      const normal = slidesForItem(cued, roomyMarginTheme, undefined, fit(1))
       scheduleActions.commitLive()
       const onAir = useBroadcastStore.getState().program!
       scheduleActions.cuePassage(passage, "John 1:1-8")
@@ -601,7 +600,7 @@ describe("a new main screen shape", () => {
       const last = useBroadcastStore.getState().preview!.segments.at(-1)!.verseNumber
 
       useSettingsStore.getState().setWordSize(150)
-      const big = slidesForItem(cued, BUILTIN_THEMES[0], undefined, fit(1.5))
+      const big = slidesForItem(cued, roomyMarginTheme, undefined, fit(1.5))
       expect(big.length).toBeGreaterThan(normal.length)
       const { cuedIndex } = useScheduleStore.getState()
       const shown = big[cuedIndex].render.segments
