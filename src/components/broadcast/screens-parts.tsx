@@ -13,8 +13,10 @@ import {
   SCREEN_SHAPES,
   screenShape,
   screenSize,
+  WIDE,
   type ScreenSize,
 } from "@/lib/screen-geometry"
+import { AlertOver } from "./alert-over"
 import { StageLayout } from "./stage-layout"
 import {
   Select,
@@ -36,6 +38,7 @@ import {
   roomSees,
 } from "@/stores/broadcast-store"
 import { useBroadcastStore, usePreviewHolds, useScheduleStore } from "@/stores"
+import { alertShows, useAlerts } from "@/stores/alert-store"
 import { useOutputStore } from "@/stores/output-store"
 import { useNdiFeeds, useNdiStore } from "@/stores/ndi-store"
 import { cn } from "@/lib/utils"
@@ -190,9 +193,20 @@ function Cover({
 }) {
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#050508] text-sm text-text-2">
-      <Icon className={thumb ? "size-4" : "size-6"} aria-hidden />
+      {(thumb || children) && <Icon className={thumb ? "size-4" : "size-6"} aria-hidden />}
       {!thumb && children}
     </div>
+  )
+}
+
+/** What the room sees now, with `children` over it. */
+export function RoomPicture({ size, children }: { size?: ScreenSize; children?: ReactNode }) {
+  const onAir = useOnAir()
+  return (
+    <ScreenFrame size={size}>
+      {onAir ? <LivePicture size={size} /> : <div className="size-full bg-[#050508]" />}
+      {children}
+    </ScreenFrame>
   )
 }
 
@@ -236,7 +250,9 @@ export function MainPreview({
   thumb?: boolean
 }) {
   const onAir = useOnAir()
-  const live = open && onAir && !trouble
+  const alert = useAlerts(alertShows)
+  const top = useAlerts((s) => s.up?.look.place === "top")
+  const live = open && (onAir || alert) && !trouble
   return (
     <Monitor
       live={live}
@@ -253,6 +269,7 @@ export function MainPreview({
           )
         ))
       }
+      tagLow={alert && top}
       className={SHRINK}
     >
       <ScreenFrame size={size}>
@@ -260,9 +277,10 @@ export function MainPreview({
       </ScreenFrame>
       {open && !onAir && (
         <Cover icon={MonitorIcon} thumb={thumb}>
-          Nothing on screen
+          {!alert && "Nothing on screen"}
         </Cover>
       )}
+      <AlertOver size={size ?? WIDE} />
       {!open && (
         <Cover icon={MonitorIcon} thumb={thumb}>
           Off

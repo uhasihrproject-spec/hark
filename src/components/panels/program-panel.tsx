@@ -2,6 +2,8 @@ import { mainSwitch } from "@/engine/main-switch"
 import { summaryLabel, useSummaryDeck } from "@/engine/summary-deck"
 import { staleNote } from "@/lib/summary-points"
 import { cn } from "@/lib/utils"
+import { AlertOver } from "@/components/broadcast/alert-over"
+import { RemoveAlert } from "@/components/broadcast/remove-alert"
 import { PanelHeader } from "@/components/ui/panel-header"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
@@ -18,6 +20,7 @@ import {
   RoomOffTag,
 } from "@/components/ui/monitor"
 import { useBroadcastStore, useScheduleStore } from "@/stores"
+import { alertShows, useAlerts } from "@/stores/alert-store"
 import { isLogoUp, isOnAir, roomSees } from "@/stores/broadcast-store"
 import { programShowsItem } from "@/stores/schedule-store"
 import { roomKeptFrame, roomShowsRetained, useOutputStore } from "@/stores/output-store"
@@ -85,6 +88,9 @@ export function ProgramPanel() {
   const roomEmpty = !useOutputStore(roomShowsRetained)
   const held = useHeldNote()
   const coverNote = useCoverNote()
+  const alert = useAlerts(alertShows)
+  const alertOnTop = useAlerts((s) => s.up?.look.place === "top")
+  const live = (seen && reachesRoom) || alert
 
   // A deck counts its slides, and a song names its part as Slides does. A single
   // verse names what is on screen instead, as the reference bar over the monitor used to.
@@ -128,13 +134,13 @@ export function ProgramPanel() {
         icon={
           // Where the monitor gives way, this dot keeps its ring's meaning:
           // amber also for a frame the room kept from before a reload.
-          (seen || retained) && (
+          (seen || retained || alert) && (
             <span
               aria-hidden
               data-slot="program-dot"
               className={cn(
                 "hidden size-2.5 shrink-0 rounded-full piece-mini:block piece-tiny:block [@container_piece_(max-height:176px)_and_(max-width:160px)]:block",
-                seen && reachesRoom ? "bg-live" : "bg-warning",
+                live ? "bg-live" : "bg-warning",
               )}
             />
           )
@@ -145,22 +151,24 @@ export function ProgramPanel() {
             {outputOpen ? "Turn off main screen…" : "Turn on main screen"}
           </DropdownMenuItem>
         }
-      />
+      >
+        <RemoveAlert />
+      </PanelHeader>
       <div data-slot="program-content" className={MONITOR_CONTENT}>
         {/* The stage stays mounted when the screen goes black, so the fade to
             black plays here as in the room and the next take fades in. */}
         <Monitor
-          live={seen && reachesRoom}
+          live={live}
           warn={(seen && !reachesRoom) || retained}
           // On the dark fill, since a white slide can be behind it.
           tag={
-            seen &&
-            (reachesRoom ? (
+            live ? (
               <OnAirTag only={logo ? "logo" : picture.cleared ? "words cleared" : null} />
             ) : (
-              <RoomOffTag className="bg-control" />
-            ))
+              seen && <RoomOffTag className="bg-control" />
+            )
           }
+          tagLow={alert && alertOnTop}
         >
           <StagePreview
             className={screenSize ? "ring-1 ring-white/25" : STAGE_FIT}
@@ -178,7 +186,7 @@ export function ProgramPanel() {
               className="absolute inset-0 flex animate-in bg-[#050508] fill-mode-both fade-in"
               style={{ animationDelay: `${transitionDurationSeconds(programTransition)}s` }}
             >
-              {retained ? (
+              {alert ? null : retained ? (
                 <EmptyState
                   object="screen"
                   title="Still on the room screen"
@@ -205,6 +213,7 @@ export function ProgramPanel() {
               )}
             </div>
           )}
+          <AlertOver size={screenSize} />
         </Monitor>
         <div
           data-slot="program-controls"

@@ -3,6 +3,7 @@ import type { ScheduleItem } from "@/types"
 import type { SongSlideInfo } from "@/types/broadcast"
 import { useIsland, island } from "@/engine/island"
 import { cn } from "@/lib/utils"
+import { alertShows, useAlerts } from "@/stores/alert-store"
 import {
   isCleared,
   isHeld,
@@ -158,7 +159,10 @@ function AirName({
  * since, the pill follows Program.
  */
 function AirPill() {
-  const air = useBroadcastStore((s) => (roomSees(s) ? "on" : isHeld(s) ? "held" : "off"))
+  const program = useBroadcastStore((s) => (roomSees(s) ? "on" : isHeld(s) ? "held" : "off"))
+  // An alert is on air too, with nothing under it.
+  const alone = useAlerts(alertShows) && program === "off"
+  const air = alone ? "on" : program
   const label = useBroadcastStore((s) => {
     const held = !isOnAir(s)
     if (held ? s.preBlackCountdown : s.programCountdown) return "Countdown"
@@ -180,12 +184,13 @@ function AirPill() {
   const hasSlide = useBroadcastStore((s) => !!(s.programSlide ?? s.preBlackSlide))
   const cleared = useBroadcastStore(isCleared)
   const logo = useBroadcastStore(isLogoUp)
-  const what = logo ? "Logo" : cleared ? "Words cleared" : (label ?? (hasSlide ? liveTitle : null))
+  const taken = label ?? (hasSlide ? liveTitle : alone ? "Alert" : null)
+  const what = logo ? "Logo" : cleared ? "Words cleared" : taken
   const onAirSlide = useBroadcastStore((s) => (isOnAir(s) ? (s.programSlide?.id ?? null) : null))
   const stale = useSummaryDeck((s) => s.stale)
   const summary = onAirSlide && !cleared ? summaryPillFor(onAirSlide, stale) : null
 
-  if (air === "off" && retained) {
+  if (program === "off" && retained) {
     return (
       <span
         role="group"

@@ -15,7 +15,7 @@ import {
   TimerIcon,
   TimerOffIcon,
 } from "lucide-react"
-import { BroadcastSettings } from "@/components/broadcast/broadcast-settings"
+import { BroadcastSettings } from "@/components/broadcast/windows"
 import { ScreensMenu } from "@/components/broadcast/screens-menu"
 import { CountdownDialog } from "@/components/controls/countdown-dialog"
 import { DeskButton } from "@/components/desks/desk-menu"
@@ -41,6 +41,7 @@ import { useAriaKeys, useKeyLabel } from "@/lib/hotkeys-live"
 import { toggleMode, useMode } from "@/lib/mode"
 import { openSettings, restoreSettingsFocus, useSettingsDialogStore } from "@/lib/settings-dialog"
 import { cn } from "@/lib/utils"
+import { useAlerts } from "@/stores/alert-store"
 import { isCleared, isHeld, isLogoUp, isOnAir, useBroadcastStore } from "@/stores/broadcast-store"
 import { roomShowsRetained, useOutputStore } from "@/stores/output-store"
 import { useRemoteStore } from "@/stores/remote-store"
@@ -315,6 +316,7 @@ function CoverButtons() {
   const retained = useOutputStore(roomShowsRetained)
   const automatic = useSettingsStore((s) => s.autoTake)
   const { toggleBlack } = useBroadcastStore.getState()
+  const alert = useAlerts((s) => s.up !== null)
 
   return (
     <div
@@ -330,7 +332,7 @@ function CoverButtons() {
         label="Blank"
         icon={<MonitorOffIcon />}
         on={blank}
-        off={!onAir && !held && !retained && !automatic}
+        off={!onAir && !held && !retained && !automatic && !alert}
         title={blank ? "Bring the screens back" : "Blank every screen"}
         press={toggleBlack}
       />

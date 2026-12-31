@@ -1,5 +1,6 @@
 /** Blank, Clear and Logo: what they do to the screen, and how pressing them again brings the item back. */
 import { notify } from "@/engine/notify"
+import { useAlerts } from "@/stores/alert-store"
 import { useSettingsStore } from "@/stores/settings-store"
 import { clears, countdownEnded, isCleared, isLogoUp, isOnAir, UNCOVERED } from "./on-air"
 import { comeBack } from "./playback"
@@ -18,9 +19,10 @@ export function countdownGone(
   return { cover: covered ? coverOverNothing() : s.cover, preBlackCountdown: null }
 }
 
-/** With nothing under it, Blank only has automatic showing to hold. */
+/** With nothing under it, Blank only has automatic showing and an alert to hold. */
 function coverOverNothing(): Cover {
-  return useSettingsStore.getState().autoTake ? "black" : "none"
+  const alert = useAlerts.getState().up !== null
+  return useSettingsStore.getState().autoTake || alert ? "black" : "none"
 }
 
 /** Take the item off Program and hold it. The room sees nothing until the cover says otherwise. */
